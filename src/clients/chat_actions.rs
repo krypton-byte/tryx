@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use buffa::Message;
+use waproto::protobuf::{Message, MessageField};
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
@@ -539,11 +539,11 @@ impl ChatActionsClient {
         key.from_me = Some(from_me);
         key.participant = participant;
         let mut react = wa::message::ReactionMessage::default();
-        react.key = buffa::MessageField::some(key);
+        react.key = MessageField::some(key);
         react.text = Some(reaction);
         react.sender_timestamp_ms = Some(wacore::time::now_millis());
         let mut reaction_message = wa::Message::default();
-        reaction_message.reaction_message = buffa::MessageField::some(react);
+        reaction_message.reaction_message = MessageField::some(react);
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, String>(py, locals, async move {

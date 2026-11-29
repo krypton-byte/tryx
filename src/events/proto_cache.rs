@@ -79,7 +79,7 @@ pub fn proto_verified_name_certificate(py: Python<'_>) -> PyResult<&'static Py<P
 
 /// Serialize a Python protobuf object and decode directly from the borrowed `PyBytes` buffer
 /// without an intermediate `Vec<u8>` heap copy.
-pub fn decode_py_proto<T: buffa::Message + Default>(py: Python<'_>, message: &Py<PyAny>) -> PyResult<T> {
+pub fn decode_py_proto<T: waproto::protobuf::Message + Default>(py: Python<'_>, message: &Py<PyAny>) -> PyResult<T> {
     let serialized = message.call_method0(py, "SerializeToString")?;
     let bytes = serialized.bind(py).cast::<PyBytes>()?;
     T::decode(&mut bytes.as_bytes()).map_err(|e| {

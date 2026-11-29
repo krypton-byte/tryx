@@ -1004,66 +1004,300 @@ class EvDeleteMessageForMeUpdate:
         """
         ...
 
-class EvIdentityChange:
+class IdentityChangeData:
     user: JID
     lid_user: JID | None
     implicit: bool
 
-class EvLockChatUpdate:
+class EvIdentityChange:
+    @property
+    def data(self) -> IdentityChangeData: ...
+
+class LockChatUpdateData:
     jid: JID
     locked: bool | None
     timestamp: datetime
     from_full_sync: bool
 
-class EvFavoritesUpdate:
+class EvLockChatUpdate:
+    @property
+    def data(self) -> LockChatUpdateData: ...
+
+class FavoritesUpdateData:
     favorite_ids: list[str]
     timestamp: datetime
     from_full_sync: bool
 
-class EvStatusPrivacyUpdate:
+class EvFavoritesUpdate:
+    @property
+    def data(self) -> FavoritesUpdateData: ...
+
+class StatusPrivacyUpdateData:
     mode: int | None
     timestamp: datetime
     from_full_sync: bool
 
-class EvUnarchiveChatsSettingUpdate:
+class EvStatusPrivacyUpdate:
+    @property
+    def data(self) -> StatusPrivacyUpdateData: ...
+
+class UnarchiveChatsSettingUpdateData:
     unarchive_chats: bool
     timestamp: datetime
     from_full_sync: bool
 
-class EvDisableLinkPreviewsUpdate:
+class EvUnarchiveChatsSettingUpdate:
+    @property
+    def data(self) -> UnarchiveChatsSettingUpdateData: ...
+
+class DisableLinkPreviewsUpdateData:
     previews_disabled: bool
     timestamp: datetime
     from_full_sync: bool
 
-class EvContactRemoved:
+class EvDisableLinkPreviewsUpdate:
+    @property
+    def data(self) -> DisableLinkPreviewsUpdateData: ...
+
+class ContactRemovedData:
     jid: JID
     timestamp: datetime
     from_full_sync: bool
 
-class EvOfflineSyncInterrupted:
+class EvContactRemoved:
+    @property
+    def data(self) -> ContactRemovedData: ...
+
+class OfflineSyncInterruptedData:
     total: int
     delivered: int
 
-class EvClientExpirationChanged:
+class EvOfflineSyncInterrupted:
+    @property
+    def data(self) -> OfflineSyncInterruptedData: ...
+
+class ClientExpirationChangedData:
     expires_at: int | None
     version: tuple[int, int, int]
     withdrawn: bool
 
-class EvServerAck:
+class EvClientExpirationChanged:
+    @property
+    def data(self) -> ClientExpirationChangedData: ...
+
+class ServerAckData:
     id: str
     class_: str | None
     from_: JID | None
     error: str | None
 
-class EvAppStateSyncFailed:
+class EvServerAck:
+    @property
+    def data(self) -> ServerAckData: ...
+
+class AppStateSyncFailedData:
     fatal: list[str]
     retryable: list[str]
     skipped: list[str]
     connected: bool
 
-class EvMexNotification:
+class EvAppStateSyncFailed:
+    @property
+    def data(self) -> AppStateSyncFailedData: ...
+
+class MexNotificationData:
     op_name: str
     from_: JID | None
     stanza_id: str | None
     offline: str | None
     payload_json: str
+
+class EvMexNotification:
+    @property
+    def data(self) -> MexNotificationData: ...
+
+class FavoriteStickerUpdateData:
+    filehash: str
+    is_favorite: bool | None
+    direct_path: str | None
+    mimetype: str | None
+    width: int | None
+    height: int | None
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvFavoriteStickerUpdate:
+    @property
+    def data(self) -> FavoriteStickerUpdateData: ...
+
+class RemoveRecentStickerUpdateData:
+    filehash: str
+    last_sticker_sent_ts: int | None
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvRemoveRecentStickerUpdate:
+    @property
+    def data(self) -> RemoveRecentStickerUpdateData: ...
+
+class CallLogSyncData:
+    call_creator_jid: JID
+    call_id: str
+    from_me: bool
+    is_video: bool | None
+    start_time: int | None
+    duration: int | None
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvCallLogSync:
+    @property
+    def data(self) -> CallLogSyncData: ...
+
+class ReachoutTimelockUpdateData:
+    is_active: bool | None
+    time_enforcement_ends: str | None
+    from_: JID | None
+    stanza_id: str | None
+    offline: str | None
+
+class EvReachoutTimelockUpdate:
+    @property
+    def data(self) -> ReachoutTimelockUpdateData: ...
+
+class MissedCallData:
+    from_: JID
+    call_id: str
+    timestamp: datetime
+    reason: str
+
+class EvMissedCall:
+    @property
+    def data(self) -> MissedCallData: ...
+
+class CallEndedElsewhereData:
+    from_: JID
+    call_id: str
+    timestamp: datetime
+    outcome: str
+
+class EvCallEndedElsewhere:
+    @property
+    def data(self) -> CallEndedElsewhereData: ...
+
+class CallLogHistoryData:
+    call_creator_jid: JID | None
+    call_id: str | None
+    from_me: bool | None
+    is_video: bool | None
+    start_time: int | None
+    duration: int | None
+    timestamp: datetime | None
+    sync_type: int | None
+    chunk_order: int | None
+
+class EvCallLogHistory:
+    @property
+    def data(self) -> CallLogHistoryData: ...
+
+class PairingCodeRefreshData:
+    force_manual: bool
+
+class EvPairingCodeRefresh:
+    @property
+    def data(self) -> PairingCodeRefreshData: ...
+
+class PairingCodeErrorData:
+    rejection: str | None
+    backoff_secs: float | None
+    error: str
+
+class EvPairingCodeError:
+    @property
+    def data(self) -> PairingCodeErrorData: ...
+
+class PairingQrCodesExhaustedData:
+    disconnected: bool
+
+class EvPairingQrCodesExhausted:
+    @property
+    def data(self) -> PairingQrCodesExhaustedData: ...
+
+class QuickReplyUpdateData:
+    id: str
+    shortcut: str | None
+    message: str | None
+    keywords: list[str]
+    count: int | None
+    deleted: bool | None
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvQuickReplyUpdate:
+    @property
+    def data(self) -> QuickReplyUpdateData: ...
+
+class LabelEditUpdateData:
+    label_id: str
+    name: str | None
+    color: int | None
+    predefined_id: int | None
+    deleted: bool | None
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvLabelEditUpdate:
+    @property
+    def data(self) -> LabelEditUpdateData: ...
+
+class LabelAssociationUpdateData:
+    label_id: str
+    chat_jid: JID
+    labeled: bool | None
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvLabelAssociationUpdate:
+    @property
+    def data(self) -> LabelAssociationUpdateData: ...
+
+class MessageLabelAssociationUpdateData:
+    label_id: str
+    chat_jid: JID
+    message_id: str
+    labeled: bool | None
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvMessageLabelAssociationUpdate:
+    @property
+    def data(self) -> MessageLabelAssociationUpdateData: ...
+
+class ClearChatUpdateData:
+    jid: JID
+    delete_starred: bool
+    delete_media: bool
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvClearChatUpdate:
+    @property
+    def data(self) -> ClearChatUpdateData: ...
+
+class UserStatusMuteUpdateData:
+    jid: JID
+    muted: bool
+    timestamp: datetime
+    from_full_sync: bool
+
+class EvUserStatusMuteUpdate:
+    @property
+    def data(self) -> UserStatusMuteUpdateData: ...
+
+class DirtyStateData:
+    dirty_type: str
+    timestamp: int | None
+
+class EvDirtyState:
+    @property
+    def data(self) -> DirtyStateData: ...

@@ -53,6 +53,23 @@ use super::types::{
     EvUnarchiveChatsSettingUpdate,
     EvDisableLinkPreviewsUpdate,
     EvContactRemoved,
+    EvFavoriteStickerUpdate,
+    EvRemoveRecentStickerUpdate,
+    EvCallLogSync,
+    EvReachoutTimelockUpdate,
+    EvMissedCall,
+    EvCallEndedElsewhere,
+    EvCallLogHistory,
+    EvPairingCodeRefresh,
+    EvPairingCodeError,
+    EvPairingQrCodesExhausted,
+    EvQuickReplyUpdate,
+    EvLabelEditUpdate,
+    EvLabelAssociationUpdate,
+    EvMessageLabelAssociationUpdate,
+    EvClearChatUpdate,
+    EvUserStatusMuteUpdate,
+    EvDirtyState,
     EvOfflineSyncInterrupted,
     EvClientExpirationChanged,
     EvServerAck,
@@ -238,4 +255,21 @@ define_dispatcher! {
     server_ack,                      ServerAck,                     "server_ack",                     EvServerAck,                     "server ack",                     server_ack_handlers;
     app_state_sync_failed,           AppStateSyncFailed,            "app_state_sync_failed",          EvAppStateSyncFailed,            "app state sync failed",          app_state_sync_failed_handlers;
     mex_notification,                MexNotification,               "mex_notification",               EvMexNotification,               "mex notification",               mex_notification_handlers;
+    favorite_sticker_update,         FavoriteStickerUpdate,         "favorite_sticker_update",        EvFavoriteStickerUpdate,         "favorite sticker update",        favorite_sticker_update_handlers;
+    remove_recent_sticker_update,    RemoveRecentStickerUpdate,     "remove_recent_sticker_update",   EvRemoveRecentStickerUpdate,     "remove recent sticker update",   remove_recent_sticker_update_handlers;
+    call_log_sync,                   CallLogSync,                   "call_log_sync",                  EvCallLogSync,                   "call log sync",                  call_log_sync_handlers;
+    reachout_timelock_update,        ReachoutTimelockUpdate,        "reachout_timelock_update",       EvReachoutTimelockUpdate,        "reachout timelock update",       reachout_timelock_update_handlers;
+    missed_call,                     MissedCall,                    "missed_call",                    EvMissedCall,                    "missed call",                    missed_call_handlers;
+    call_ended_elsewhere,            CallEndedElsewhere,            "call_ended_elsewhere",           EvCallEndedElsewhere,            "call ended elsewhere",           call_ended_elsewhere_handlers;
+    call_log_history,                CallLogHistory,                "call_log_history",               EvCallLogHistory,                "call log history",               call_log_history_handlers;
+    pairing_code_refresh,            PairingCodeRefresh,            "pairing_code_refresh",           EvPairingCodeRefresh,            "pairing code refresh",           pairing_code_refresh_handlers;
+    pairing_code_error,              PairingCodeError,              "pairing_code_error",             EvPairingCodeError,              "pairing code error",             pairing_code_error_handlers;
+    pairing_qr_codes_exhausted,      PairingQrCodesExhausted,       "pairing_qr_codes_exhausted",     EvPairingQrCodesExhausted,       "pairing QR codes exhausted",     pairing_qr_codes_exhausted_handlers;
+    quick_reply_update,              QuickReplyUpdate,              "quick_reply_update",             EvQuickReplyUpdate,              "quick reply update",             quick_reply_update_handlers;
+    label_edit_update,               LabelEditUpdate,               "label_edit_update",              EvLabelEditUpdate,               "label edit update",              label_edit_update_handlers;
+    label_association_update,        LabelAssociationUpdate,        "label_association_update",       EvLabelAssociationUpdate,        "label association update",       label_association_update_handlers;
+    message_label_association_update, MessageLabelAssociationUpdate, "message_label_association_update", EvMessageLabelAssociationUpdate, "message label association update", message_label_association_update_handlers;
+    clear_chat_update,               ClearChatUpdate,               "clear_chat_update",              EvClearChatUpdate,               "clear chat update",              clear_chat_update_handlers;
+    user_status_mute_update,         UserStatusMuteUpdate,          "user_status_mute_update",        EvUserStatusMuteUpdate,          "user status mute update",        user_status_mute_update_handlers;
+    dirty_state,                     DirtyState,                    "dirty_state",                    EvDirtyState,                    "dirty state",                    dirty_state_handlers;
 }

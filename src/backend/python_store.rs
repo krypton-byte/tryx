@@ -1,7 +1,12 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, RwLock};
+
 use async_trait::async_trait;
 use bytes::Bytes;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList};
+use pyo3_async_runtimes::TaskLocals;
 use serde::de::DeserializeOwned;
 use wacore::appstate::hash::HashState;
 use wacore::store::error::{Result as StoreResult, StoreError};
@@ -43,28 +48,52 @@ fn extract_bytes_opt(py: Python<'_>, res: &Py<PyAny>) -> StoreResult<Option<Vec<
     bound.extract::<Vec<u8>>().map(Some).map_err(make_err)
 }
 
+type PyStoreFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
+
 pub struct PythonStore {
     pub py_obj: Py<pyo3::PyAny>,
+    locals: Arc<RwLock<Option<TaskLocals>>>,
 }
 
 impl Clone for PythonStore {
     fn clone(&self) -> Self {
         Python::attach(|py| Self {
             py_obj: self.py_obj.clone_ref(py),
+            locals: Arc::clone(&self.locals),
         })
     }
 }
 
 impl PythonStore {
-    pub fn new(py_obj: Py<pyo3::PyAny>) -> Self {
-        Self { py_obj }
+    pub fn new_with_locals(
+        py_obj: Py<pyo3::PyAny>,
+        locals: Arc<RwLock<Option<TaskLocals>>>,
+    ) -> Self {
+        Self { py_obj, locals }
+    }
+
+    /// Convert a Python coroutine into a Rust `Future`, binding it to the active
+    /// `TaskLocals` when running inside an `asyncio` loop (e.g. `Tryx.run()`).
+    fn coro_into_future(&self, coro: Bound<'_, PyAny>) -> StoreResult<PyStoreFuture> {
+        let guard = self
+            .locals
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let fut: PyStoreFuture = match guard.as_ref() {
+            Some(locals) => Box::pin(
+                pyo3_async_runtimes::into_future_with_locals(locals, coro)
+                    .map_err(make_err)?,
+            ),
+            None => Box::pin(pyo3_async_runtimes::tokio::into_future(coro).map_err(make_err)?),
+        };
+        Ok(fut)
     }
 
     /// Invoke a zero-argument async Python store method without allocating a kwargs dict.
     async fn call0(&self, method: &str) -> StoreResult<Py<PyAny>> {
         let fut = Python::attach(|py| {
             let coro = self.py_obj.bind(py).call_method0(method).map_err(make_err)?;
-            pyo3_async_runtimes::tokio::into_future(coro).map_err(make_err)
+            self.coro_into_future(coro)
         })?;
         fut.await.map_err(make_err)
     }
@@ -82,7 +111,7 @@ impl PythonStore {
                 .bind(py)
                 .call_method(method, (), Some(&kwargs))
                 .map_err(make_err)?;
-            pyo3_async_runtimes::tokio::into_future(coro).map_err(make_err)
+            self.coro_into_future(coro)
         })?;
         fut.await.map_err(make_err)
     }
@@ -392,9 +421,7 @@ impl AppSyncStore for PythonStore {
                 let coro = obj
                     .call_method("delete_version", (), Some(&kwargs))
                     .map_err(make_err)?;
-                Ok(Some(
-                    pyo3_async_runtimes::tokio::into_future(coro).map_err(make_err)?,
-                ))
+                Ok(Some(self.coro_into_future(coro)?))
             } else {
                 Ok(None)
             }

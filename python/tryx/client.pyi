@@ -16,7 +16,14 @@ from .media import (
 from .media import (
     VideoPlayer as VideoPlayer,
 )
-from .types import JID, MediaReuploadResult, ProfilePicture, SendResult, UploadResponse
+from .types import (
+    JID,
+    LidPnEntry,
+    MediaReuploadResult,
+    ProfilePicture,
+    SendResult,
+    UploadResponse,
+)
 from .wacore import MediaType, Node
 from .waproto.whatsapp_pb2 import Message as MessageProto
 from .waproto.whatsapp_pb2 import MessageKey, SyncActionValue
@@ -85,6 +92,11 @@ class Tryx:
         self,
         backend: BackendBase | FfiStoreProtocol | StoreBase,
         signal_cache_max_entries: int | None = None,
+        skip_history_sync: bool = False,
+        ab_props_fetch: bool = True,
+        presence_policy: str = "automatic",
+        wanted_pre_key_count: int | None = None,
+        resend_rate_limit: tuple[int, int] | None = None,
     ) -> None:
         """Create a Tryx runtime with the given storage backend.
 
@@ -169,6 +181,10 @@ class TryxClient:
     comments: CommentsClient
     events: EventsClient
     voip: VoipClient
+    settings: SettingsClient
+    mex: MexClient
+    bots: BotsClient
+    business: BusinessClient
 
     def is_connected(self) -> bool:
         """Return True if the underlying WebSocket is connected."""
@@ -189,6 +205,17 @@ class TryxClient:
         max_bytes: int | None = None,
     ) -> None:
         """Stream-download and decrypt media directly to a file on disk."""
+        ...
+    async def download_reupload(
+        self,
+        direct_path: str,
+        media_key: bytes,
+        file_sha256: bytes,
+        file_length: int,
+        media_type: MediaType,
+        max_bytes: int | None = None,
+    ) -> bytes:
+        """Download a re-uploaded media object using MediaRetryResult."""
         ...
     async def upload_file(self, path: str, media_type: MediaType) -> UploadResponse:
         """Upload a file from disk to WhatsApp servers.
@@ -981,6 +1008,42 @@ class AdvancedClient:
         """Wake a parked reconnect backoff and reconnect immediately."""
         ...
 
+    def skip_history_sync_enabled(self) -> bool:
+        """Return whether history sync notifications are currently skipped."""
+        ...
+
+    def set_skip_history_sync(self, enabled: bool) -> None:
+        """Enable or disable skipping history sync notifications at runtime."""
+        ...
+
+    def ab_props_fetch_enabled(self) -> bool:
+        """Return whether A/B props catalog is fetched on connect."""
+        ...
+
+    def set_ab_props_fetch(self, enabled: bool) -> None:
+        """Enable or disable fetching A/B props on connect."""
+        ...
+
+    def presence_policy(self) -> str:
+        """Return the configured presence policy ('automatic' or 'manual')."""
+        ...
+
+    def set_presence_policy(self, policy: str) -> None:
+        """Set the presence policy ('automatic' or 'manual')."""
+        ...
+
+    def wanted_pre_key_count(self) -> int:
+        """Return the configured one-time pre-key upload batch size."""
+        ...
+
+    def set_wanted_pre_key_count(self, count: int) -> None:
+        """Set the one-time pre-key upload batch size."""
+        ...
+
+    def set_resend_rate_limit(self, burst: int, refill_per_min: int) -> None:
+        """Retune the per-chat outbound resend rate limiter live."""
+        ...
+
     async def wait_for_startup_sync(self, timeout_seconds: float) -> None:
         """Block until the initial history sync completes.
 
@@ -1236,6 +1299,10 @@ class ContactClient:
 
     All methods raise ``RuntimeError`` if the client is not running.
     """
+
+    async def get_lid_pn_entry(self, jid: JID | str) -> LidPnEntry | None:
+        """Look up bidirectional LID <-> phone-number mapping for a JID."""
+        ...
 
     async def get_info(self, phones: list[str]) -> list[ContactInfo]:
         """Look up contact info by phone numbers.
@@ -2772,6 +2839,16 @@ class GroupsClient:
         """
         ...
 
+    async def add_participants_with_history(
+        self,
+        jid: JID,
+        participants: list[JID],
+        opted_in_receivers: list[JID],
+        history_messages: list[object],
+    ) -> dict[str, object]:
+        """Add participants and share recent group history with opted-in receivers."""
+        ...
+
     async def demote_participants(self, jid: JID, participants: list[JID]) -> None:
         """Demote admins to regular participants.
 
@@ -3728,3 +3805,98 @@ class PresenceClient:
             jid: JID to unsubscribe from.
         """
         ...
+
+class AppStateResyncReport:
+    """Collection-by-collection outcome of ``resync_app_state``."""
+
+    synced: list[str]
+    fatal: list[str]
+    retryable: list[str]
+    skipped: list[str]
+
+    def all_synced(self) -> bool:
+        """Return True if all requested collections synced cleanly."""
+        ...
+
+class SettingsClient:
+    """App-state account settings and resync helpers."""
+
+    async def set_link_previews_disabled(self, disabled: bool) -> None:
+        """Turn outgoing link previews off or on for the whole account."""
+        ...
+
+    async def resync_app_state(
+        self, collections: list[str], mode: str = "incremental"
+    ) -> AppStateResyncReport:
+        """Re-sync one or more app-state collections."""
+        ...
+
+class MexClient:
+    """MEX GraphQL query helpers."""
+
+    async def fetch_reachout_timelock(self) -> dict[str, object]:
+        """Fetch the account's current reachout-timelock state."""
+        ...
+
+    async def fetch_new_chat_message_capping_info(self) -> dict[str, object]:
+        """Fetch new 1:1 conversation capping quota info."""
+        ...
+
+    async def get_username(self) -> dict[str, object] | None:
+        """Read this account's own username, state, and key."""
+        ...
+
+class BotsClient:
+    """First-party AI bot directory client."""
+
+    async def list(self) -> dict[str, object]:
+        """Fetch the bot directory."""
+        ...
+
+class BusinessClient:
+    """WhatsApp Business catalog, collections, orders, profile, and quick replies."""
+
+    async def get_catalog(
+        self,
+        jid: JID | str,
+        limit: int | None = None,
+        after: str | None = None,
+        image_width: int | None = None,
+        image_height: int | None = None,
+        allow_shop_source: bool = False,
+        visitor_token: str | None = None,
+    ) -> dict[str, object]: ...
+    async def get_collections(
+        self,
+        jid: JID | str,
+        collection_limit: int | None = None,
+        item_limit: int | None = None,
+        after: str | None = None,
+        image_width: int | None = None,
+        image_height: int | None = None,
+        visitor_token: str | None = None,
+    ) -> dict[str, object]: ...
+    async def get_order(
+        self, jid: JID | str, order_id: str, token: str
+    ) -> dict[str, object]: ...
+    async def update_profile(
+        self,
+        description: str | None = None,
+        address: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        email: str | None = None,
+        websites: list[str] | None = None,
+        categories: list[str] | None = None,
+    ) -> None: ...
+    async def set_cover_photo(self, id: str, token: str, timestamp: int) -> None: ...
+    async def remove_cover_photo(self, id: str) -> None: ...
+    async def set_quick_reply(
+        self,
+        id: str,
+        shortcut: str,
+        message: str,
+        keywords: list[str] = ...,
+        count: int = 0,
+    ) -> None: ...
+    async def delete_quick_reply(self, id: str) -> None: ...

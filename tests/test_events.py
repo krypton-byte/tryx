@@ -65,6 +65,23 @@ class TestEventClassesExist:
         "EvServerAck",
         "EvAppStateSyncFailed",
         "EvMexNotification",
+        "EvFavoriteStickerUpdate",
+        "EvRemoveRecentStickerUpdate",
+        "EvCallLogSync",
+        "EvReachoutTimelockUpdate",
+        "EvMissedCall",
+        "EvCallEndedElsewhere",
+        "EvCallLogHistory",
+        "EvPairingCodeRefresh",
+        "EvPairingCodeError",
+        "EvPairingQrCodesExhausted",
+        "EvQuickReplyUpdate",
+        "EvLabelEditUpdate",
+        "EvLabelAssociationUpdate",
+        "EvMessageLabelAssociationUpdate",
+        "EvClearChatUpdate",
+        "EvUserStatusMuteUpdate",
+        "EvDirtyState",
     ]
 
     def test_all_event_classes_importable(self) -> None:
@@ -72,6 +89,45 @@ class TestEventClassesExist:
             assert hasattr(events, name), f"Missing event class: {name}"
             cls = getattr(events, name)
             assert isinstance(cls, type), f"{name} is not a class"
+
+    def test_lazy_client_events_have_data_property_and_data_classes(self) -> None:
+        lazy_pairs = [
+            ("EvIdentityChange", "IdentityChangeData"),
+            ("EvLockChatUpdate", "LockChatUpdateData"),
+            ("EvFavoritesUpdate", "FavoritesUpdateData"),
+            ("EvStatusPrivacyUpdate", "StatusPrivacyUpdateData"),
+            ("EvUnarchiveChatsSettingUpdate", "UnarchiveChatsSettingUpdateData"),
+            ("EvDisableLinkPreviewsUpdate", "DisableLinkPreviewsUpdateData"),
+            ("EvContactRemoved", "ContactRemovedData"),
+            ("EvOfflineSyncInterrupted", "OfflineSyncInterruptedData"),
+            ("EvClientExpirationChanged", "ClientExpirationChangedData"),
+            ("EvServerAck", "ServerAckData"),
+            ("EvAppStateSyncFailed", "AppStateSyncFailedData"),
+            ("EvMexNotification", "MexNotificationData"),
+            ("EvFavoriteStickerUpdate", "FavoriteStickerUpdateData"),
+            ("EvRemoveRecentStickerUpdate", "RemoveRecentStickerUpdateData"),
+            ("EvCallLogSync", "CallLogSyncData"),
+            ("EvReachoutTimelockUpdate", "ReachoutTimelockUpdateData"),
+            ("EvMissedCall", "MissedCallData"),
+            ("EvCallEndedElsewhere", "CallEndedElsewhereData"),
+            ("EvCallLogHistory", "CallLogHistoryData"),
+            ("EvPairingCodeRefresh", "PairingCodeRefreshData"),
+            ("EvPairingCodeError", "PairingCodeErrorData"),
+            ("EvPairingQrCodesExhausted", "PairingQrCodesExhaustedData"),
+            ("EvQuickReplyUpdate", "QuickReplyUpdateData"),
+            ("EvLabelEditUpdate", "LabelEditUpdateData"),
+            ("EvLabelAssociationUpdate", "LabelAssociationUpdateData"),
+            ("EvMessageLabelAssociationUpdate", "MessageLabelAssociationUpdateData"),
+            ("EvClearChatUpdate", "ClearChatUpdateData"),
+            ("EvUserStatusMuteUpdate", "UserStatusMuteUpdateData"),
+            ("EvDirtyState", "DirtyStateData"),
+        ]
+        for ev_name, data_name in lazy_pairs:
+            ev_cls = getattr(events, ev_name)
+            assert hasattr(ev_cls, "data"), f"{ev_name} missing .data property"
+            assert hasattr(events, data_name), f"Missing data class: {data_name}"
+            data_cls = getattr(events, data_name)
+            assert isinstance(data_cls, type), f"{data_name} is not a class"
 
 
 class TestTryxInitialization:
@@ -107,8 +163,41 @@ class TestTryxInitialization:
             "presence",
             "privacy",
             "profile",
+            "advanced",
+            "labels",
+            "comments",
+            "events",
+            "voip",
+            "settings",
+            "mex",
+            "bots",
+            "business",
         ]:
             assert hasattr(client, ns), f"Missing namespace: {ns}"
+
+    def test_low_overhead_runtime_options_init(self, tmp_path: object) -> None:
+        import pathlib
+
+        db = str(pathlib.Path(str(tmp_path)) / "test_opts.db")
+        backend = SqliteStore(db)
+        app = Tryx(
+            backend,
+            signal_cache_max_entries=512,
+            skip_history_sync=True,
+            ab_props_fetch=False,
+            presence_policy="manual",
+            wanted_pre_key_count=100,
+            resend_rate_limit=(10, 60),
+        )
+        client = app.get_client()
+        assert hasattr(client.contact, "get_lid_pn_entry")
+        assert hasattr(client, "download_reupload")
+        assert hasattr(client.groups, "add_participants_with_history")
+        assert hasattr(client.advanced, "set_skip_history_sync")
+        assert hasattr(client.settings, "resync_app_state")
+        assert hasattr(client.mex, "get_username")
+        assert hasattr(client.bots, "list")
+        assert hasattr(client.business, "get_catalog")
 
     def test_handler_registration(self, tmp_path: object) -> None:
         import pathlib
@@ -186,3 +275,32 @@ class TestTryxInitialization:
         audio_player.stop()
         video_player = VideoPlayer(fps=15)
         video_player.stop()
+
+    def test_ev_message_and_ev_receipt_lazy_properties_and_python_store_init(
+        self,
+    ) -> None:
+        for attr in (
+            "data",
+            "id",
+            "chat",
+            "sender",
+            "is_from_me",
+            "is_group",
+            "push_name",
+            "timestamp",
+            "text",
+            "caption",
+            "media_type",
+            "has_media",
+        ):
+            assert hasattr(events.EvMessage, attr), f"Missing EvMessage.{attr}"
+
+        for attr in ("source", "message_ids", "timestamp", "receipt_type"):
+            assert hasattr(events.EvReceipt, attr), f"Missing EvReceipt.{attr}"
+
+        class _DummyPythonStore:
+            async def put_identity(self, *args: object, **kwargs: object) -> None:
+                return None
+
+        app = Tryx(_DummyPythonStore())
+        assert app.get_client() is not None

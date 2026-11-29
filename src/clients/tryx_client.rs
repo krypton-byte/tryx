@@ -1,4 +1,4 @@
-use std::sync::{Arc};
+use std::sync::{Arc, OnceLock};
 use pyo3::{Bound, PyAny, pyclass, pymethods, types::PyBytes};
 use pyo3::prelude::*;
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
@@ -6,15 +6,19 @@ use tokio::sync::watch;
 use waproto::whatsapp::Message as WhatsappMessage;
 use waproto::whatsapp::message::{self as wa};
 use wacore::proto_helpers::build_quote_context;
-use buffa::Message;
+use waproto::protobuf::{Message, MessageField};
 use whatsapp_rust::{Client, UploadOptions, download::DownloadLimits};
 use crate::clients::advanced::AdvancedClient;
+use crate::clients::bots::BotsClient;
+use crate::clients::business::BusinessClient;
 use crate::clients::chat_actions::ChatActionsClient;
 use crate::clients::chatstate::ChatstateClient;
 use crate::clients::comments::CommentsClient;
 use crate::clients::community::CommunityClient;
 use crate::clients::contacts::ContactClient;
 use crate::clients::events::EventsClient;
+use crate::clients::mex::MexClient;
+use crate::clients::settings::SettingsClient;
 use crate::clients::voip::VoipClient;
 use crate::clients::labels::LabelsClient;
 use crate::clients::blocking::BlockingClient;
@@ -144,9 +148,30 @@ pub struct TryxClient {
     pub events: Py<EventsClient>,
     #[pyo3(get)]
     pub voip: Py<VoipClient>,
+    pub settings_cache: OnceLock<Py<SettingsClient>>,
+    pub mex_cache: OnceLock<Py<MexClient>>,
+    pub bots_cache: OnceLock<Py<BotsClient>>,
+    pub business_cache: OnceLock<Py<BusinessClient>>,
 }
 
 impl TryxClient {
+    #[inline]
+    fn get_or_init_subclient<T>(
+        py: Python<'_>,
+        cache: &OnceLock<Py<T>>,
+        build: impl FnOnce() -> T,
+    ) -> PyResult<Py<T>>
+    where
+        T: pyo3::PyClass + Into<pyo3::PyClassInitializer<T>>,
+    {
+        if let Some(cached) = cache.get() {
+            return Ok(cached.clone_ref(py));
+        }
+        let created = Py::new(py, build())?;
+        let _ = cache.set(created.clone_ref(py));
+        Ok(created)
+    }
+
     fn quote_context(py: Python<'_>, quoted: Option<&Py<EvMessage>>) -> Option<waproto::whatsapp::ContextInfo> {
         quoted.map(|q| {
             let quote = q.bind(py).borrow();
@@ -189,7 +214,7 @@ impl TryxClient {
                     ext.text = Some(text);
                     ext.context_info = context_info.into();
                     let mut message = WhatsappMessage::default();
-                    message.extended_text_message = buffa::MessageField::some(ext);
+                    message.extended_text_message = MessageField::some(ext);
                     let send_result = client
                         .send_message(jid, message)
                         .await
@@ -212,6 +237,34 @@ impl TryxClient {
 
 #[pymethods]
 impl TryxClient {
+    #[getter]
+    fn settings(&self, py: Python<'_>) -> PyResult<Py<SettingsClient>> {
+        Self::get_or_init_subclient(py, &self.settings_cache, || SettingsClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
+    #[getter]
+    fn mex(&self, py: Python<'_>) -> PyResult<Py<MexClient>> {
+        Self::get_or_init_subclient(py, &self.mex_cache, || MexClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
+    #[getter]
+    fn bots(&self, py: Python<'_>) -> PyResult<Py<BotsClient>> {
+        Self::get_or_init_subclient(py, &self.bots_cache, || BotsClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
+    #[getter]
+    fn business(&self, py: Python<'_>) -> PyResult<Py<BusinessClient>> {
+        Self::get_or_init_subclient(py, &self.business_cache, || BusinessClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
     fn is_connected(&self) -> bool {
         self.client_rx.borrow().is_some()
     }
@@ -290,9 +343,7 @@ impl TryxClient {
         path: String,
         max_bytes: Option<u64>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.client_rx.borrow().clone().ok_or_else(|| {
-            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first.")
-        })?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let limits = match max_bytes {
             Some(limit) => DownloadLimits::new(limit, limit),
             None => DownloadLimits::default(),
@@ -302,7 +353,9 @@ impl TryxClient {
         if let Ok(ev_msg) = target.extract::<Py<EvMessage>>(py) {
             let msg_arc = Arc::clone(&ev_msg.borrow(py).inner);
             return future_into_py_with_locals(py, locals, async move {
-                let file = std::fs::File::create(&path)
+                let file = tokio::task::spawn_blocking(move || std::fs::File::create(&path))
+                    .await
+                    .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?
                     .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
                 let writer = std::io::BufWriter::new(file);
                 download_wa_message_to_file(&client, &msg_arc, writer, limits).await
@@ -318,7 +371,9 @@ impl TryxClient {
         let serialized = serialized_obj.bind(py).cast::<PyBytes>()?.as_bytes().to_vec();
 
         future_into_py_with_locals(py, locals, async move {
-            let file = std::fs::File::create(&path)
+            let file = tokio::task::spawn_blocking(move || std::fs::File::create(&path))
+                .await
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
             let writer = std::io::BufWriter::new(file);
             let res = match message_type_name.as_str() {
@@ -367,24 +422,25 @@ impl TryxClient {
             Ok(UploadResponse { inner: url })
         })
     }
-    fn upload<'py>(&self, py: Python<'py>, data: Vec<u8>, media_type: Py<MediaType>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.client_rx.borrow().clone().ok_or_else(|| {
-            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first.")
-        })?;
+    fn upload<'py>(
+        &self,
+        py: Python<'py>,
+        data: pyo3::pybacked::PyBackedBytes,
+        media_type: Py<MediaType>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
         let mtype = media_type.bind(py).borrow_mut().to_wacore_enum();
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, UploadResponse>(py, locals, async move {
-            let url = client
-                .upload(data, mtype, UploadOptions::default())
+            let owned = tokio::task::spawn_blocking(move || data.to_vec())
                 .await
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-            let result = UploadResponse {
-                inner: url,
-            };
-            Ok(result)
+            let url = client
+                .upload(owned, mtype, UploadOptions::default())
+                .await
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+            Ok(UploadResponse { inner: url })
         })
-        //     Ok(url)
-        // })
     }
     fn send_message<'py>(&self, py: Python<'py>, to: PyJidArg<'py>, message: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
         let client = self.client_rx.borrow().clone().ok_or_else(|| {
@@ -432,11 +488,11 @@ impl TryxClient {
         }
         drop(ev_ref);
         let mut react_msg = wa::ReactionMessage::default();
-        react_msg.key = buffa::MessageField::some(key);
+        react_msg.key = MessageField::some(key);
         react_msg.text = Some(emoji);
         react_msg.sender_timestamp_ms = Some(wacore::time::now_millis());
         let mut message = WhatsappMessage::default();
-        message.reaction_message = buffa::MessageField::some(react_msg);
+        message.reaction_message = MessageField::some(react_msg);
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Py<SendResult>>(py, locals, async move {
             let send_result = client
@@ -474,7 +530,7 @@ impl TryxClient {
             img.caption = caption;
             img.context_info = context_info.into();
             let mut message = WhatsappMessage::default();
-            message.image_message = buffa::MessageField::some(img);
+            message.image_message = MessageField::some(img);
             let send_result = client
                 .send_message(jid, message)
                 .await
@@ -523,7 +579,7 @@ impl TryxClient {
             doc.caption = caption;
             doc.context_info = context_info.into();
             let mut message = WhatsappMessage::default();
-            message.document_message = buffa::MessageField::some(doc);
+            message.document_message = MessageField::some(doc);
 
             let send_result = client
                 .send_message(jid, message)
@@ -572,7 +628,7 @@ impl TryxClient {
             audio.direct_path = Some(upload.direct_path);
             audio.context_info = context_info.into();
             let mut message = WhatsappMessage::default();
-            message.audio_message = buffa::MessageField::some(audio);
+            message.audio_message = MessageField::some(audio);
 
             let send_result = client
                 .send_message(jid, message)
@@ -623,7 +679,7 @@ impl TryxClient {
             video.direct_path = Some(upload.direct_path);
             video.context_info = context_info.into();
             let mut message = WhatsappMessage::default();
-            message.video_message = buffa::MessageField::some(video);
+            message.video_message = MessageField::some(video);
 
             let send_result = client
                 .send_message(jid, message)
@@ -680,13 +736,49 @@ impl TryxClient {
             sticker.is_animated = Some(is_animated);
             sticker.context_info = context_info.into();
             let mut message = WhatsappMessage::default();
-            message.sticker_message = buffa::MessageField::some(sticker);
+            message.sticker_message = MessageField::some(sticker);
 
             let send_result = client
                 .send_message(jid, message)
                 .await
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
             Python::attach(|py| Self::into_send_result(py, send_result))
+        })
+    }
+
+    #[pyo3(signature = (direct_path, media_key, file_sha256, file_length, media_type, max_bytes=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn download_reupload<'py>(
+        &self,
+        py: Python<'py>,
+        direct_path: String,
+        media_key: &[u8],
+        file_sha256: &[u8],
+        file_length: u64,
+        media_type: Py<MediaType>,
+        max_bytes: Option<u64>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let media_type_enum = media_type.bind(py).borrow_mut().to_wacore_enum();
+        let params = whatsapp_rust::download::DownloadParams::reupload(
+            direct_path,
+            media_key,
+            file_sha256,
+            file_length,
+            media_type_enum,
+        )
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
+        let limits = match max_bytes {
+            Some(limit) => DownloadLimits::new(limit, limit),
+            None => DownloadLimits::default(),
+        };
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, Py<PyBytes>>(py, locals, async move {
+            let bytes = client
+                .download(&params, limits)
+                .await
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+            Ok(Python::attach(|py| PyBytes::new(py, &bytes).unbind()))
         })
     }
 

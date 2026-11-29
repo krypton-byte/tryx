@@ -505,6 +505,23 @@ class MediaReuploadResult:
             Direct path string or ``None``.
         """
         ...
+    @property
+    def message_secret(self) -> bytes | None:
+        """
+        Return optional per-message secret from MediaRetryNotification, or ``None``.
+
+        Returns:
+            Message secret bytes or ``None``.
+        """
+        ...
+
+class LidPnEntry:
+    """Bidirectional LID <-> phone-number mapping entry."""
+
+    lid: str
+    phone_number: str
+    created_at: int
+    learning_source: str
 
 class ProfilePicture:
     """Metadata about a user's profile picture."""

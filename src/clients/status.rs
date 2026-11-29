@@ -53,7 +53,7 @@ impl StatusClient {
             .unwrap_or_default();
         // The upstream API switched `font` from a raw `i32` to the `FontType`
         // enum; map the Python-supplied int, falling back to the default font.
-        let font_value = <waproto::whatsapp::message::extended_text_message::FontType as buffa::Enumeration>::from_i32(font)
+        let font_value = <waproto::whatsapp::message::extended_text_message::FontType as waproto::protobuf::Enumeration>::from_i32(font)
             .unwrap_or_default();
 
         future_into_py_with_locals::<_, String>(py, locals, async move {

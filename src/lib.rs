@@ -7,6 +7,8 @@ use self::clients::tryx_client::TryxClient;
 use self::clients::voip::{CallHandle, IncomingCallEvent, VoipClient};
 use self::clients::tryx::Tryx;
 use self::clients::advanced::AdvancedClient;
+use self::clients::bots::BotsClient;
+use self::clients::business::BusinessClient;
 use self::clients::chat_actions::ChatActionsClient;
 use self::clients::chatstate::ChatstateClient;
 use self::clients::comments::CommentsClient;
@@ -14,6 +16,8 @@ use self::clients::community::CommunityClient;
 use self::clients::contacts::ContactClient;
 use self::clients::events::{EventResponse, EventsClient};
 use self::clients::labels::LabelsClient;
+use self::clients::mex::MexClient;
+use self::clients::settings::{AppStateResyncReport, SettingsClient};
 use self::clients::blocking::BlockingClient;
 use self::clients::groups::GroupsClient;
 use self::clients::newsletter::NewsletterClient;
@@ -93,17 +97,63 @@ use self::events::types::{
     EvUndecryptableMessage,
     EvUserAboutUpdate,
     EvIdentityChange,
+    IdentityChangeData,
     EvLockChatUpdate,
+    LockChatUpdateData,
     EvFavoritesUpdate,
+    FavoritesUpdateData,
     EvStatusPrivacyUpdate,
+    StatusPrivacyUpdateData,
     EvUnarchiveChatsSettingUpdate,
+    UnarchiveChatsSettingUpdateData,
     EvDisableLinkPreviewsUpdate,
+    DisableLinkPreviewsUpdateData,
     EvContactRemoved,
+    ContactRemovedData,
     EvOfflineSyncInterrupted,
+    OfflineSyncInterruptedData,
     EvClientExpirationChanged,
+    ClientExpirationChangedData,
     EvServerAck,
+    ServerAckData,
     EvAppStateSyncFailed,
+    AppStateSyncFailedData,
     EvMexNotification,
+    MexNotificationData,
+    EvFavoriteStickerUpdate,
+    FavoriteStickerUpdateData,
+    EvRemoveRecentStickerUpdate,
+    RemoveRecentStickerUpdateData,
+    EvCallLogSync,
+    CallLogSyncData,
+    EvReachoutTimelockUpdate,
+    ReachoutTimelockUpdateData,
+    EvMissedCall,
+    MissedCallData,
+    EvCallEndedElsewhere,
+    CallEndedElsewhereData,
+    EvCallLogHistory,
+    CallLogHistoryData,
+    EvPairingCodeRefresh,
+    PairingCodeRefreshData,
+    EvPairingCodeError,
+    PairingCodeErrorData,
+    EvPairingQrCodesExhausted,
+    PairingQrCodesExhaustedData,
+    EvQuickReplyUpdate,
+    QuickReplyUpdateData,
+    EvLabelEditUpdate,
+    LabelEditUpdateData,
+    EvLabelAssociationUpdate,
+    LabelAssociationUpdateData,
+    EvMessageLabelAssociationUpdate,
+    MessageLabelAssociationUpdateData,
+    EvClearChatUpdate,
+    ClearChatUpdateData,
+    EvUserStatusMuteUpdate,
+    UserStatusMuteUpdateData,
+    EvDirtyState,
+    DirtyStateData,
     GroupUpdateData,
     GroupNotificationAction,
     GroupParticipant as EventGroupParticipant,
@@ -128,7 +178,7 @@ use self::events::types::{
 };
 use self::backend::{BackendBase, SqliteStore, StoredDeviceSummary, store_types::*};
 use self::exceptions::{EventDispatchError, FailedBuildClient, FailedToDecodeProto, PyPayloadBuildError, UnsupportedBackend, UnsupportedEventType};
-use self::types::{DeviceSentMeta, JID, MediaReuploadResult, MessageInfo, MessageSource, MsgBotInfo, MsgMetaInfo, ProfilePicture, SendResult, UploadResponse};
+use self::types::{DeviceSentMeta, JID, LidPnEntry, MediaReuploadResult, MessageInfo, MessageSource, MsgBotInfo, MsgMetaInfo, ProfilePicture, SendResult, UploadResponse};
 use self::wacore::download::MediaType;
 use self::wacore::node::{Attrs, Node, NodeContent, NodeValue};
 use self::wacore::stanza::{BusinessSubscription, KeyIndexInfo};
@@ -209,6 +259,11 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     client_module.add_class::<LabelsClient>()?;
     client_module.add_class::<CommentsClient>()?;
     client_module.add_class::<EventsClient>()?;
+    client_module.add_class::<SettingsClient>()?;
+    client_module.add_class::<AppStateResyncReport>()?;
+    client_module.add_class::<MexClient>()?;
+    client_module.add_class::<BotsClient>()?;
+    client_module.add_class::<BusinessClient>()?;
     client_module.add_class::<EventResponse>()?;
     client_module.add_class::<ContactInfo>()?;
     client_module.add_class::<IsOnWhatsAppResult>()?;
@@ -342,17 +397,63 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     events_module.add_class::<EvDeleteChatUpdate>()?;
     events_module.add_class::<EvContactUpdate>()?;
     events_module.add_class::<EvIdentityChange>()?;
+    events_module.add_class::<IdentityChangeData>()?;
     events_module.add_class::<EvLockChatUpdate>()?;
+    events_module.add_class::<LockChatUpdateData>()?;
     events_module.add_class::<EvFavoritesUpdate>()?;
+    events_module.add_class::<FavoritesUpdateData>()?;
     events_module.add_class::<EvStatusPrivacyUpdate>()?;
+    events_module.add_class::<StatusPrivacyUpdateData>()?;
     events_module.add_class::<EvUnarchiveChatsSettingUpdate>()?;
+    events_module.add_class::<UnarchiveChatsSettingUpdateData>()?;
     events_module.add_class::<EvDisableLinkPreviewsUpdate>()?;
+    events_module.add_class::<DisableLinkPreviewsUpdateData>()?;
     events_module.add_class::<EvContactRemoved>()?;
+    events_module.add_class::<ContactRemovedData>()?;
     events_module.add_class::<EvOfflineSyncInterrupted>()?;
+    events_module.add_class::<OfflineSyncInterruptedData>()?;
     events_module.add_class::<EvClientExpirationChanged>()?;
+    events_module.add_class::<ClientExpirationChangedData>()?;
     events_module.add_class::<EvServerAck>()?;
+    events_module.add_class::<ServerAckData>()?;
     events_module.add_class::<EvAppStateSyncFailed>()?;
+    events_module.add_class::<AppStateSyncFailedData>()?;
     events_module.add_class::<EvMexNotification>()?;
+    events_module.add_class::<MexNotificationData>()?;
+    events_module.add_class::<EvFavoriteStickerUpdate>()?;
+    events_module.add_class::<FavoriteStickerUpdateData>()?;
+    events_module.add_class::<EvRemoveRecentStickerUpdate>()?;
+    events_module.add_class::<RemoveRecentStickerUpdateData>()?;
+    events_module.add_class::<EvCallLogSync>()?;
+    events_module.add_class::<CallLogSyncData>()?;
+    events_module.add_class::<EvReachoutTimelockUpdate>()?;
+    events_module.add_class::<ReachoutTimelockUpdateData>()?;
+    events_module.add_class::<EvMissedCall>()?;
+    events_module.add_class::<MissedCallData>()?;
+    events_module.add_class::<EvCallEndedElsewhere>()?;
+    events_module.add_class::<CallEndedElsewhereData>()?;
+    events_module.add_class::<EvCallLogHistory>()?;
+    events_module.add_class::<CallLogHistoryData>()?;
+    events_module.add_class::<EvPairingCodeRefresh>()?;
+    events_module.add_class::<PairingCodeRefreshData>()?;
+    events_module.add_class::<EvPairingCodeError>()?;
+    events_module.add_class::<PairingCodeErrorData>()?;
+    events_module.add_class::<EvPairingQrCodesExhausted>()?;
+    events_module.add_class::<PairingQrCodesExhaustedData>()?;
+    events_module.add_class::<EvQuickReplyUpdate>()?;
+    events_module.add_class::<QuickReplyUpdateData>()?;
+    events_module.add_class::<EvLabelEditUpdate>()?;
+    events_module.add_class::<LabelEditUpdateData>()?;
+    events_module.add_class::<EvLabelAssociationUpdate>()?;
+    events_module.add_class::<LabelAssociationUpdateData>()?;
+    events_module.add_class::<EvMessageLabelAssociationUpdate>()?;
+    events_module.add_class::<MessageLabelAssociationUpdateData>()?;
+    events_module.add_class::<EvClearChatUpdate>()?;
+    events_module.add_class::<ClearChatUpdateData>()?;
+    events_module.add_class::<EvUserStatusMuteUpdate>()?;
+    events_module.add_class::<UserStatusMuteUpdateData>()?;
+    events_module.add_class::<EvDirtyState>()?;
+    events_module.add_class::<DirtyStateData>()?;
     _py.add_submodule(&events_module)?;
 
     let backend_module = PyModule::new(_py.py(), "backend")?;
@@ -389,6 +490,7 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     types_module.add_class::<ProfilePicture>()?;
     types_module.add_class::<SendResult>()?;
     types_module.add_class::<MediaReuploadResult>()?;
+    types_module.add_class::<LidPnEntry>()?;
     _py.add_submodule(&types_module)?;
     let wacore_module = PyModule::new(_py.py(), "wacore")?;
     wacore_module.add_class::<NodeValue>()?;

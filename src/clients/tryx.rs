@@ -35,7 +35,7 @@ use crate::clients::chat_actions::ChatActionsClient;
 use crate::log::init_logging;
 use crate::backend::SqliteStore;
 use crate::events::types::{
-    EvAppStateSyncFailed, EvArchiveUpdate, EvBusinessStatusUpdate, EvChatPresence, EvClientExpirationChanged, EvClientOutDated, EvConnectFailure, EvConnected, EvContactNumberChanged, EvContactRemoved, EvContactSyncRequested, EvContactUpdate, EvContactUpdated, EvDeleteChatUpdate, EvDeleteMessageForMeUpdate, EvDeviceListUpdate, EvDisableLinkPreviewsUpdate, EvDisappearingModeChanged, EvDisconnected, EvFavoritesUpdate, EvGroupUpdate, EvHistorySync, EvIdentityChange, EvLockChatUpdate, EvLoggedOut, EvMarkChatAsReadUpdate, EvMessage, EvMexNotification, EvMuteUpdate, EvNewsletterLiveUpdate, EvNotification, EvOfflineSyncCompleted, EvOfflineSyncInterrupted, EvOfflineSyncPreview, EvPairError, EvPairSuccess, EvPairingCode, EvPairingQrCode, EvPictureUpdate, EvPinUpdate, EvPresence, EvPushNameUpdate, EvQrScannedWithoutMultidevice, EvReceipt, EvSelfPushNameUpdated, EvServerAck, EvStarUpdate, EvStatusPrivacyUpdate, EvStreamError, EvStreamReplaced, EvTemporaryBan, EvUnarchiveChatsSettingUpdate, EvUndecryptableMessage, EvUserAboutUpdate
+    EvAppStateSyncFailed, EvArchiveUpdate, EvBusinessStatusUpdate, EvCallEndedElsewhere, EvCallLogHistory, EvCallLogSync, EvChatPresence, EvClearChatUpdate, EvClientExpirationChanged, EvClientOutDated, EvConnectFailure, EvConnected, EvContactNumberChanged, EvContactRemoved, EvContactSyncRequested, EvContactUpdate, EvContactUpdated, EvDeleteChatUpdate, EvDeleteMessageForMeUpdate, EvDeviceListUpdate, EvDirtyState, EvDisableLinkPreviewsUpdate, EvDisappearingModeChanged, EvDisconnected, EvFavoriteStickerUpdate, EvFavoritesUpdate, EvGroupUpdate, EvHistorySync, EvIdentityChange, EvLabelAssociationUpdate, EvLabelEditUpdate, EvLockChatUpdate, EvLoggedOut, EvMarkChatAsReadUpdate, EvMessage, EvMessageLabelAssociationUpdate, EvMexNotification, EvMissedCall, EvMuteUpdate, EvNewsletterLiveUpdate, EvNotification, EvOfflineSyncCompleted, EvOfflineSyncInterrupted, EvOfflineSyncPreview, EvPairError, EvPairSuccess, EvPairingCode, EvPairingCodeError, EvPairingCodeRefresh, EvPairingQrCode, EvPairingQrCodesExhausted, EvPictureUpdate, EvPinUpdate, EvPresence, EvPushNameUpdate, EvQrScannedWithoutMultidevice, EvQuickReplyUpdate, EvReachoutTimelockUpdate, EvReceipt, EvRemoveRecentStickerUpdate, EvSelfPushNameUpdated, EvServerAck, EvStarUpdate, EvStatusPrivacyUpdate, EvStreamError, EvStreamReplaced, EvTemporaryBan, EvUnarchiveChatsSettingUpdate, EvUndecryptableMessage, EvUserAboutUpdate, EvUserStatusMuteUpdate
 };
 use crate::exceptions::{EventDispatchError, FailedBuildClient, UnsupportedBackend};
 use crate::events::dispatcher::Dispatcher;
@@ -55,11 +55,27 @@ type PyCallbackFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>
 #[pyclass]
 pub struct Tryx {
     backend: Arc<dyn Backend>,
+    python_store_locals: Option<Arc<std::sync::RwLock<Option<TaskLocals>>>>,
     #[pyo3(get)]
     handlers: Py<Dispatcher>,
     tryx_client: Py<TryxClient>,
     client_tx: watch::Sender<Option<Arc<Client>>>,
     signal_cache_max_entries: Option<usize>,
+    skip_history_sync: bool,
+    ab_props_fetch: bool,
+    presence_policy: whatsapp_rust::features::PresencePolicy,
+    wanted_pre_key_count: Option<usize>,
+    resend_rate_limit: Option<(u32, u32)>,
+}
+
+#[derive(Clone, Copy)]
+struct BotRuntimeConfig {
+    signal_cache_max_entries: Option<usize>,
+    skip_history_sync: bool,
+    ab_props_fetch: bool,
+    presence_policy: whatsapp_rust::features::PresencePolicy,
+    wanted_pre_key_count: Option<usize>,
+    resend_rate_limit: Option<(u32, u32)>,
 }
 
 impl Tryx {
@@ -88,6 +104,10 @@ impl Tryx {
                 comments: new_namespace_client!(py, client_rx, CommentsClient),
                 events: new_namespace_client!(py, client_rx, EventsClient),
                 voip: new_namespace_client!(py, client_rx, VoipClient),
+                settings_cache: std::sync::OnceLock::new(),
+                mex_cache: std::sync::OnceLock::new(),
+                bots_cache: std::sync::OnceLock::new(),
+                business_cache: std::sync::OnceLock::new(),
             },
         )
     }
@@ -96,34 +116,43 @@ impl Tryx {
 #[pymethods]
 impl Tryx {
     #[new]
-    #[pyo3(signature = (backend, signal_cache_max_entries=None))]
-    fn new(py: Python, backend: Py<PyAny>, signal_cache_max_entries: Option<usize>) -> PyResult<Self> {
+    #[pyo3(signature = (
+        backend,
+        signal_cache_max_entries=None,
+        skip_history_sync=false,
+        ab_props_fetch=true,
+        presence_policy="automatic",
+        wanted_pre_key_count=None,
+        resend_rate_limit=None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        py: Python,
+        backend: Py<PyAny>,
+        signal_cache_max_entries: Option<usize>,
+        skip_history_sync: bool,
+        ab_props_fetch: bool,
+        presence_policy: &str,
+        wanted_pre_key_count: Option<usize>,
+        resend_rate_limit: Option<(u32, u32)>,
+    ) -> PyResult<Self> {
         init_logging();
         info!("initializing Tryx client");
-        if let Ok(sqlite) = backend.extract::<Py<SqliteStore>>(py) {
+        let presence_policy = crate::clients::parse_presence_policy(presence_policy)?;
+        let mut python_store_locals = None;
+        let backend: Arc<dyn Backend> = if let Ok(sqlite) = backend.extract::<Py<SqliteStore>>(py) {
             debug!("detected sqlite backend from Python");
             let fut = sqlite.borrow(py).connect_future();
             let rt = pyo3_async_runtimes::tokio::get_runtime();
             let store = py
                 .detach(|| rt.block_on(fut))
                 .map_err(PyErr::new::<pyo3::exceptions::PyRuntimeError, _>)?;
-            let (client_tx, client_rx) = watch::channel(None);
-            let tryx_client = Self::build_tryx_client(py, client_rx)?;
-
-            info!("backend connected and dispatcher initialized");
-            Ok(Tryx {
-                backend: Arc::new(store),
-                handlers: Py::new(py, Dispatcher::empty())?,
-                tryx_client,
-                client_tx,
-                signal_cache_max_entries,
-            })
+            Arc::new(store)
         } else if let (Ok(lib_path), Ok(config_json)) = (
             backend.getattr(py, "lib_path").and_then(|v| v.extract::<String>(py)),
             backend.getattr(py, "config_json").and_then(|v| v.extract::<String>(py)),
         ) {
             debug!("detected FFI backend from Python via duck-typing");
-
             let rt = pyo3_async_runtimes::tokio::get_runtime();
             let ffi_store = py
                 .detach(|| {
@@ -133,38 +162,36 @@ impl Tryx {
                     ))
                 })
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
-
-            let (client_tx, client_rx) = watch::channel(None);
-            let tryx_client = Self::build_tryx_client(py, client_rx)?;
-
-            info!("ffi backend connected and dispatcher initialized");
-            Ok(Tryx {
-                backend: Arc::new(ffi_store),
-                handlers: Py::new(py, Dispatcher::empty())?,
-                tryx_client,
-                client_tx,
-                signal_cache_max_entries,
-            })
+            Arc::new(ffi_store)
         } else if backend.getattr(py, "put_identity").is_ok() {
             debug!("detected python store backend via duck-typing");
-
-            let python_store = crate::backend::python_store::PythonStore::new(backend.clone_ref(py));
-
-            let (client_tx, client_rx) = watch::channel(None);
-            let tryx_client = Self::build_tryx_client(py, client_rx)?;
-
-            info!("python backend connected and dispatcher initialized");
-            Ok(Tryx {
-                backend: Arc::new(python_store),
-                handlers: Py::new(py, Dispatcher::empty())?,
-                tryx_client,
-                client_tx,
-                signal_cache_max_entries,
-            })
+            let locals_slot = Arc::new(std::sync::RwLock::new(get_current_locals(py).ok()));
+            python_store_locals = Some(Arc::clone(&locals_slot));
+            Arc::new(crate::backend::python_store::PythonStore::new_with_locals(
+                backend.clone_ref(py),
+                locals_slot,
+            ))
         } else {
             error!("unsupported backend type passed to Tryx");
-            Err(PyErr::new::<UnsupportedBackend, _>("Unsupported backend type"))
-        }
+            return Err(PyErr::new::<UnsupportedBackend, _>("Unsupported backend type"));
+        };
+
+        let (client_tx, client_rx) = watch::channel(None);
+        let tryx_client = Self::build_tryx_client(py, client_rx)?;
+        info!("backend connected and dispatcher initialized");
+        Ok(Tryx {
+            backend,
+            python_store_locals,
+            handlers: Py::new(py, Dispatcher::empty())?,
+            tryx_client,
+            client_tx,
+            signal_cache_max_entries,
+            skip_history_sync,
+            ab_props_fetch,
+            presence_policy,
+            wanted_pre_key_count,
+            resend_rate_limit,
+        })
     }
     fn get_client(&self, py: Python<'_>) -> Py<TryxClient> {
         self.tryx_client.clone_ref(py)
@@ -199,8 +226,18 @@ impl Tryx {
         let handlers = self.handlers.clone_ref(py);
         let tryx_client = self.tryx_client.clone_ref(py);
         let client_tx = self.client_tx.clone();
-        let signal_cache_max_entries = self.signal_cache_max_entries;
+        let config = BotRuntimeConfig {
+            signal_cache_max_entries: self.signal_cache_max_entries,
+            skip_history_sync: self.skip_history_sync,
+            ab_props_fetch: self.ab_props_fetch,
+            presence_policy: self.presence_policy,
+            wanted_pre_key_count: self.wanted_pre_key_count,
+            resend_rate_limit: self.resend_rate_limit,
+        };
         let locals = get_current_locals(py)?;
+        if let Some(ref slot) = self.python_store_locals {
+            *slot.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(locals.clone());
+        }
         future_into_py_with_locals(py, locals.clone(), async move {
             Self::run_automation(
                 backend,
@@ -208,7 +245,7 @@ impl Tryx {
                 Some(locals),
                 tryx_client,
                 client_tx,
-                signal_cache_max_entries,
+                config,
             )
             .await
         })
@@ -226,7 +263,14 @@ impl Tryx {
         let tryx_client = self.tryx_client.clone_ref(py);
         let client_tx = self.client_tx.clone();
         let client_rx = self.client_tx.subscribe();
-        let signal_cache_max_entries = self.signal_cache_max_entries;
+        let config = BotRuntimeConfig {
+            signal_cache_max_entries: self.signal_cache_max_entries,
+            skip_history_sync: self.skip_history_sync,
+            ab_props_fetch: self.ab_props_fetch,
+            presence_policy: self.presence_policy,
+            wanted_pre_key_count: self.wanted_pre_key_count,
+            resend_rate_limit: self.resend_rate_limit,
+        };
         py.detach(move || {
             let rt = pyo3_async_runtimes::tokio::get_runtime();
             rt.block_on(async {
@@ -236,7 +280,7 @@ impl Tryx {
                     None,
                     tryx_client,
                     client_tx,
-                    signal_cache_max_entries,
+                    config,
                 ));
                 let mut signal_tick = interval(Duration::from_millis(200));
                 let mut non_kb_err: Option<PyErr> = None;
@@ -331,7 +375,7 @@ impl Tryx {
     async fn emit_built_event<F>(
         tryx_client: &Arc<Py<TryxClient>>,
         callbacks: &[Py<PyAny>],
-        locals: Option<TaskLocals>,
+        locals: Option<&TaskLocals>,
         event_name: &str,
         build_payload: F,
     ) where
@@ -342,15 +386,14 @@ impl Tryx {
         }
         let scheduled = Python::attach(|py| -> PyResult<Vec<PyCallbackFuture>> {
             let payload = build_payload(py)?;
-            let client_ref = tryx_client.clone_ref(py);
+            let client_bound = tryx_client.bind(py);
+            let payload_bound = payload.bind(py);
             let mut futures = Vec::new();
             for callback in callbacks {
                 debug!(event = event_name, "calling Python event callback");
-                let result = callback
-                    .bind(py)
-                    .call1((client_ref.clone_ref(py), payload.clone_ref(py)))?;
+                let result = callback.bind(py).call1((client_bound, payload_bound))?;
                 if result.hasattr("__await__")? {
-                    let fut: PyCallbackFuture = match locals.as_ref() {
+                    let fut: PyCallbackFuture = match locals {
                         Some(locals) => Box::pin(into_future_with_locals(locals, result)?),
                         None => Box::pin(into_future(result)?),
                     };
@@ -382,7 +425,7 @@ impl Tryx {
         locals: Option<TaskLocals>,
         tryx_client: Py<TryxClient>,
         client_tx: watch::Sender<Option<Arc<Client>>>,
-        signal_cache_max_entries: Option<usize>,
+        config: BotRuntimeConfig,
     ) -> PyResult<()> {
         let callbacks = Arc::new(Python::attach(|py| {
             let dispatcher = handlers.bind(py).borrow();
@@ -394,11 +437,19 @@ impl Tryx {
         let mut builder = Bot::builder()
             .with_backend_arc(backend)
             .with_transport_factory(TokioWebSocketTransportFactory::new())
-            .with_http_client(UreqHttpClient::new());
-        if let Some(cap) = signal_cache_max_entries {
+            .with_http_client(UreqHttpClient::new())
+            .with_ab_props_fetch(config.ab_props_fetch)
+            .with_presence_policy(config.presence_policy);
+        if let Some(cap) = config.signal_cache_max_entries {
             let mut cache_cfg = CacheConfig::default();
             cache_cfg.signal_cache_max_entries = Some(cap);
             builder = builder.with_cache_config(cache_cfg);
+        }
+        if let Some(count) = config.wanted_pre_key_count {
+            builder = builder.with_wanted_pre_key_count(count);
+        }
+        if let Some((burst, refill_per_min)) = config.resend_rate_limit {
+            builder = builder.with_resend_rate_limit(burst, refill_per_min);
         }
         let automation = builder
             .on_event_for(&interests, move |event, client| {
@@ -414,7 +465,7 @@ impl Tryx {
                             {
                                 let incoming = (**incoming).clone();
                                 let client = client.clone();
-                                Self::emit_built_event(&tryx_client, &callbacks.incoming_call, locals.clone(), "IncomingCall", |py| {
+                                Self::emit_built_event(&tryx_client, &callbacks.incoming_call, locals.as_ref(), "IncomingCall", |py| {
                                     Py::new(py, crate::clients::voip::IncomingCallEvent {
                                         client,
                                         incoming: std::sync::Mutex::new(Some(incoming)),
@@ -423,22 +474,22 @@ impl Tryx {
                             }
                         }
                         Event::Connected(_) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.connected, locals.clone(), "Connected", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.connected, locals.as_ref(), "Connected", |py| {
                                 Py::new(py, EvConnected {}).map(|event| event.into_any())
                             }).await;
                         }
                         Event::Disconnected(_) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.disconnected, locals.clone(), "Disconnected", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.disconnected, locals.as_ref(), "Disconnected", |py| {
                                 Py::new(py, EvDisconnected {}).map(|event| event.into_any())
                             }).await;
                         }
                         Event::LoggedOut(logout) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.logout, locals.clone(), "LoggedOut", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.logout, locals.as_ref(), "LoggedOut", |py| {
                                 Py::new(py, EvLoggedOut::new((**logout).clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::PairSuccess(pair_success) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.pair_success, locals.clone(), "PairSuccess", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.pair_success, locals.as_ref(), "PairSuccess", |py| {
                                 Py::new(py, EvPairSuccess::from(pair_success.clone())).map(|event| event.into_any())
                             }).await;
                         }
@@ -446,7 +497,7 @@ impl Tryx {
                             Self::emit_built_event(
                                 &tryx_client,
                                 &callbacks.pair_error,
-                                locals.clone(),
+                                locals.as_ref(),
                                 "PairError",
                                 |py| {
                                     let ev = EvPairError::new(
@@ -463,22 +514,22 @@ impl Tryx {
                             .await;
                         }
                         Event::PairingQrCode(qr) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.pairing_qr, locals.clone(), "PairingQrCode", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.pairing_qr, locals.as_ref(), "PairingQrCode", |py| {
                                 Py::new(py, EvPairingQrCode::new(qr.code.clone(), qr.timeout.as_secs())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::PairingCode(pairing_code) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.pairing_code, locals.clone(), "PairingCode", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.pairing_code, locals.as_ref(), "PairingCode", |py| {
                                 Py::new(py, EvPairingCode::new(pairing_code.code.clone(), pairing_code.timeout.as_secs())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::QrScannedWithoutMultidevice(scanned) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.qr_scanned_without_multidevice, locals.clone(), "QrScannedWithoutMultidevice", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.qr_scanned_without_multidevice, locals.as_ref(), "QrScannedWithoutMultidevice", |py| {
                                 Py::new(py, EvQrScannedWithoutMultidevice::from(scanned.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ClientOutdated(_) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.client_outdated, locals.clone(), "ClientOutdated", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.client_outdated, locals.as_ref(), "ClientOutdated", |py| {
                                 Py::new(py, EvClientOutDated {}).map(|event| event.into_any())
                             }).await;
                         }
@@ -487,7 +538,7 @@ impl Tryx {
                                 return;
                             }
                             for inbound in batch.messages.iter() {
-                                Self::emit_built_event(&tryx_client, &callbacks.message, locals.clone(), "Message", |py| {
+                                Self::emit_built_event(&tryx_client, &callbacks.message, locals.as_ref(), "Message", |py| {
                                     Py::new(py, EvMessage::from_arcs(Arc::clone(&inbound.message), Arc::clone(&inbound.info)))
                                         .map(|event| event.into_any())
                                 }).await;
@@ -497,23 +548,16 @@ impl Tryx {
                             Self::emit_built_event(
                                 &tryx_client,
                                 &callbacks.receipt,
-                                locals.clone(),
+                                locals.as_ref(),
                                 "Receipt",
                                 |py| {
-                                    Ok(EvReceipt::new(
-                                        py,
-                                        receipt.source.clone(),
-                                        receipt.message_ids.iter().map(|id| id.to_string()).collect(),
-                                        receipt.timestamp,
-                                        receipt.r#type.clone(),
-                                    )?
-                                    .into_any())
+                                    Py::new(py, EvReceipt::new(receipt.clone())).map(Py::into_any)
                                 },
                             )
                             .await;
                         }
                         Event::UndecryptableMessage(undecryptable_message) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.undecryptable_message, locals.clone(), "UndecryptableMessage", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.undecryptable_message, locals.as_ref(), "UndecryptableMessage", |py| {
                                 let ev = EvUndecryptableMessage::new(
                                     py,
                                     (*undecryptable_message.info).clone(),
@@ -525,214 +569,299 @@ impl Tryx {
                             }).await;
                         }
                         Event::Notification(notification) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.notification, locals.clone(), "Notification", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.notification, locals.as_ref(), "Notification", |py| {
                                 Py::new(py, EvNotification::new(notification.to_owned_node())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ChatPresence(chat_presence) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.chat_presence, locals.clone(), "ChatPresence", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.chat_presence, locals.as_ref(), "ChatPresence", |py| {
                                 Py::new(py, EvChatPresence::from(chat_presence.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::Presence(presence) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.presence, locals.clone(), "Presence", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.presence, locals.as_ref(), "Presence", |py| {
                                 Py::new(py, EvPresence::from_event(py, presence)?).map(|event| event.into_any())
                             }).await;
                         }
                         Event::PictureUpdate(picture_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.picture_update, locals.clone(), "PictureUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.picture_update, locals.as_ref(), "PictureUpdate", |py| {
                                 Py::new(py, EvPictureUpdate::new(picture_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::UserAboutUpdate(user_about) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.user_about_update, locals.clone(), "UserAboutUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.user_about_update, locals.as_ref(), "UserAboutUpdate", |py| {
                                 Py::new(py, EvUserAboutUpdate::new(user_about.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         // JoinedGroup is not a current Event variant; reserved for future use.
                         Event::GroupUpdate(group_info) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.group_info_update, locals.clone(), "GroupUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.group_info_update, locals.as_ref(), "GroupUpdate", |py| {
                                 Py::new(py, EvGroupUpdate::new(group_info.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ContactUpdate(contact_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.contact_update, locals.clone(), "ContactUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.contact_update, locals.as_ref(), "ContactUpdate", |py| {
                                 Py::new(py, EvContactUpdate::new(contact_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::RetiredPushNameUpdate(pushname) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.push_name_update, locals.clone(), "RetiredPushNameUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.push_name_update, locals.as_ref(), "RetiredPushNameUpdate", |py| {
                                 Py::new(py, EvPushNameUpdate::from(pushname.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::SelfPushNameUpdated(self_push_name_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.self_push_name_updated, locals.clone(), "SelfPushNameUpdated", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.self_push_name_updated, locals.as_ref(), "SelfPushNameUpdated", |py| {
                                 Py::new(py, EvSelfPushNameUpdated::from(self_push_name_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::PinUpdate(pin_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.pin_update, locals.clone(), "PinUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.pin_update, locals.as_ref(), "PinUpdate", |py| {
                                 Py::new(py, EvPinUpdate::new(pin_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::MuteUpdate(mute_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.mute_update, locals.clone(), "MuteUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.mute_update, locals.as_ref(), "MuteUpdate", |py| {
                                 Py::new(py, EvMuteUpdate::from(mute_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ArchiveUpdate(archived) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.archive_update, locals.clone(), "ArchiveUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.archive_update, locals.as_ref(), "ArchiveUpdate", |py| {
                                 Py::new(py, EvArchiveUpdate::from(archived.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::MarkChatAsReadUpdate(mark_chat_as_read_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.mark_chat_as_read_update, locals.clone(), "MarkChatAsReadUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.mark_chat_as_read_update, locals.as_ref(), "MarkChatAsReadUpdate", |py| {
                                 Py::new(py, EvMarkChatAsReadUpdate::from(mark_chat_as_read_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::HistorySync(history_sync) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.history_sync, locals.clone(), "HistorySync", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.history_sync, locals.as_ref(), "HistorySync", |py| {
                                 Py::new(py, EvHistorySync::from_lazy((**history_sync).clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::OfflineSyncPreview(offline_sync_preview) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.offline_sync_preview, locals.clone(), "OfflineSyncPreview", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.offline_sync_preview, locals.as_ref(), "OfflineSyncPreview", |py| {
                                 Py::new(py, EvOfflineSyncPreview::from(offline_sync_preview.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::OfflineSyncCompleted(offline_sync_complete) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.offline_sync_completed, locals.clone(), "OfflineSyncCompleted", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.offline_sync_completed, locals.as_ref(), "OfflineSyncCompleted", |py| {
                                 Py::new(py, EvOfflineSyncCompleted::from(offline_sync_complete.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::DeviceListUpdate(device_list_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.device_list_update, locals.clone(), "DeviceListUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.device_list_update, locals.as_ref(), "DeviceListUpdate", |py| {
                                 Py::new(py, EvDeviceListUpdate::from(device_list_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::BusinessStatusUpdate(business_status_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.business_status_update, locals.clone(), "BusinessStatusUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.business_status_update, locals.as_ref(), "BusinessStatusUpdate", |py| {
                                 Py::new(py, EvBusinessStatusUpdate::from(business_status_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::StreamReplaced(_) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.stream_replaced, locals.clone(), "StreamReplaced", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.stream_replaced, locals.as_ref(), "StreamReplaced", |py| {
                                 Py::new(py, EvStreamReplaced {}).map(|event| event.into_any())
                             }).await;
                         }
                         Event::TemporaryBan(temporary_ban) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.temporary_ban, locals.clone(), "TemporaryBan", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.temporary_ban, locals.as_ref(), "TemporaryBan", |py| {
                                 Py::new(py, EvTemporaryBan::from(temporary_ban.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ConnectFailure(connect_failure) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.connect_failure, locals.clone(), "ConnectFailure", |py| {
-                                Py::new(py, EvConnectFailure::new(connect_failure.reason.clone(), connect_failure.message.clone(), connect_failure.raw.clone())).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.connect_failure, locals.as_ref(), "ConnectFailure", |py| {
+                                Py::new(py, EvConnectFailure::new(connect_failure.reason, connect_failure.message.clone(), connect_failure.raw.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::StreamError(stream_error) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.stream_error, locals.clone(), "StreamError", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.stream_error, locals.as_ref(), "StreamError", |py| {
                                 Py::new(py, EvStreamError::new(stream_error.code.clone(), stream_error.raw.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ContactNumberChanged(contact_number_changed) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.contact_number_changed, locals.clone(), "ContactNumberChanged", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.contact_number_changed, locals.as_ref(), "ContactNumberChanged", |py| {
                                 Py::new(py, EvContactNumberChanged::from(contact_number_changed.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ContactSyncRequested(contact_sync_requested) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.contact_sync_requested, locals.clone(), "ContactSyncRequested", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.contact_sync_requested, locals.as_ref(), "ContactSyncRequested", |py| {
                                 Py::new(py, EvContactSyncRequested::from(contact_sync_requested.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::ContactUpdated(contact_updated) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.contact_updated, locals.clone(), "ContactUpdated", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.contact_updated, locals.as_ref(), "ContactUpdated", |py| {
                                 Py::new(py, EvContactUpdated::from(contact_updated.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::StarUpdate(star_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.star_update, locals.clone(), "StarUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.star_update, locals.as_ref(), "StarUpdate", |py| {
                                 Py::new(py, EvStarUpdate::from(star_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::DisappearingModeChanged(disappearing_mode_changed) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.disappearing_mode_changed, locals.clone(), "DisappearingModeChanged", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.disappearing_mode_changed, locals.as_ref(), "DisappearingModeChanged", |py| {
                                 Py::new(py, EvDisappearingModeChanged::from(disappearing_mode_changed.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::NewsletterLiveUpdate(newsletter_live_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.newsletter_live_update, locals.clone(), "NewsletterLiveUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.newsletter_live_update, locals.as_ref(), "NewsletterLiveUpdate", |py| {
                                 Py::new(py, EvNewsletterLiveUpdate::from(newsletter_live_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::DeleteChatUpdate(delete_chat_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.delete_chat_update, locals.clone(), "DeleteChatUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.delete_chat_update, locals.as_ref(), "DeleteChatUpdate", |py| {
                                 Py::new(py, EvDeleteChatUpdate::from(delete_chat_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::DeleteMessageForMeUpdate(delete_message_for_me_update) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.delete_message_for_me_update, locals.clone(), "DeleteMessageForMeUpdate", |py| {
+                            Self::emit_built_event(&tryx_client, &callbacks.delete_message_for_me_update, locals.as_ref(), "DeleteMessageForMeUpdate", |py| {
                                 Py::new(py, EvDeleteMessageForMeUpdate::from(delete_message_for_me_update.clone())).map(|event| event.into_any())
                             }).await;
                         }
                         Event::IdentityChange(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.identity_change, locals.clone(), "IdentityChange", |py| {
-                                Py::new(py, EvIdentityChange::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.identity_change, locals.as_ref(), "IdentityChange", |py| {
+                                Py::new(py, EvIdentityChange::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::LockChatUpdate(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.lock_chat_update, locals.clone(), "LockChatUpdate", |py| {
-                                Py::new(py, EvLockChatUpdate::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.lock_chat_update, locals.as_ref(), "LockChatUpdate", |py| {
+                                Py::new(py, EvLockChatUpdate::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::FavoritesUpdate(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.favorites_update, locals.clone(), "FavoritesUpdate", |py| {
-                                Py::new(py, EvFavoritesUpdate::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.favorites_update, locals.as_ref(), "FavoritesUpdate", |py| {
+                                Py::new(py, EvFavoritesUpdate::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::StatusPrivacyUpdate(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.status_privacy_update, locals.clone(), "StatusPrivacyUpdate", |py| {
-                                Py::new(py, EvStatusPrivacyUpdate::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.status_privacy_update, locals.as_ref(), "StatusPrivacyUpdate", |py| {
+                                Py::new(py, EvStatusPrivacyUpdate::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::UnarchiveChatsSettingUpdate(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.unarchive_chats_setting_update, locals.clone(), "UnarchiveChatsSettingUpdate", |py| {
-                                Py::new(py, EvUnarchiveChatsSettingUpdate::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.unarchive_chats_setting_update, locals.as_ref(), "UnarchiveChatsSettingUpdate", |py| {
+                                Py::new(py, EvUnarchiveChatsSettingUpdate::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::DisableLinkPreviewsUpdate(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.disable_link_previews_update, locals.clone(), "DisableLinkPreviewsUpdate", |py| {
-                                Py::new(py, EvDisableLinkPreviewsUpdate::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.disable_link_previews_update, locals.as_ref(), "DisableLinkPreviewsUpdate", |py| {
+                                Py::new(py, EvDisableLinkPreviewsUpdate::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::ContactRemoved(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.contact_removed, locals.clone(), "ContactRemoved", |py| {
-                                Py::new(py, EvContactRemoved::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.contact_removed, locals.as_ref(), "ContactRemoved", |py| {
+                                Py::new(py, EvContactRemoved::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::OfflineSyncInterrupted(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.offline_sync_interrupted, locals.clone(), "OfflineSyncInterrupted", |py| {
-                                Py::new(py, EvOfflineSyncInterrupted::from(ev)).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.offline_sync_interrupted, locals.as_ref(), "OfflineSyncInterrupted", |py| {
+                                Py::new(py, EvOfflineSyncInterrupted::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::ClientExpirationChanged(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.client_expiration_changed, locals.clone(), "ClientExpirationChanged", |py| {
-                                Py::new(py, EvClientExpirationChanged::from(ev)).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.client_expiration_changed, locals.as_ref(), "ClientExpirationChanged", |py| {
+                                Py::new(py, EvClientExpirationChanged::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::ServerAck(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.server_ack, locals.clone(), "ServerAck", |py| {
-                                Py::new(py, EvServerAck::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.server_ack, locals.as_ref(), "ServerAck", |py| {
+                                Py::new(py, EvServerAck::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::AppStateSyncFailed(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.app_state_sync_failed, locals.clone(), "AppStateSyncFailed", |py| {
-                                Py::new(py, EvAppStateSyncFailed::from(ev)).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.app_state_sync_failed, locals.as_ref(), "AppStateSyncFailed", |py| {
+                                Py::new(py, EvAppStateSyncFailed::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         Event::MexNotification(ev) => {
-                            Self::emit_built_event(&tryx_client, &callbacks.mex_notification, locals.clone(), "MexNotification", |py| {
-                                Py::new(py, EvMexNotification::from_event(py, ev)?).map(|event| event.into_any())
+                            Self::emit_built_event(&tryx_client, &callbacks.mex_notification, locals.as_ref(), "MexNotification", |py| {
+                                Py::new(py, EvMexNotification::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::FavoriteStickerUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.favorite_sticker_update, locals.as_ref(), "FavoriteStickerUpdate", |py| {
+                                Py::new(py, EvFavoriteStickerUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::RemoveRecentStickerUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.remove_recent_sticker_update, locals.as_ref(), "RemoveRecentStickerUpdate", |py| {
+                                Py::new(py, EvRemoveRecentStickerUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::CallLogSync(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.call_log_sync, locals.as_ref(), "CallLogSync", |py| {
+                                Py::new(py, EvCallLogSync::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::ReachoutTimelockUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.reachout_timelock_update, locals.as_ref(), "ReachoutTimelockUpdate", |py| {
+                                Py::new(py, EvReachoutTimelockUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::MissedCall(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.missed_call, locals.as_ref(), "MissedCall", |py| {
+                                Py::new(py, EvMissedCall::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::CallEndedElsewhere(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.call_ended_elsewhere, locals.as_ref(), "CallEndedElsewhere", |py| {
+                                Py::new(py, EvCallEndedElsewhere::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::CallLogHistory(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.call_log_history, locals.as_ref(), "CallLogHistory", |py| {
+                                Py::new(py, EvCallLogHistory::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::PairingCodeRefresh(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.pairing_code_refresh, locals.as_ref(), "PairingCodeRefresh", |py| {
+                                Py::new(py, EvPairingCodeRefresh::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::PairingCodeError(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.pairing_code_error, locals.as_ref(), "PairingCodeError", |py| {
+                                Py::new(py, EvPairingCodeError::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::PairingQrCodesExhausted(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.pairing_qr_codes_exhausted, locals.as_ref(), "PairingQrCodesExhausted", |py| {
+                                Py::new(py, EvPairingQrCodesExhausted::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::QuickReplyUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.quick_reply_update, locals.as_ref(), "QuickReplyUpdate", |py| {
+                                Py::new(py, EvQuickReplyUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::LabelEditUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.label_edit_update, locals.as_ref(), "LabelEditUpdate", |py| {
+                                Py::new(py, EvLabelEditUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::LabelAssociationUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.label_association_update, locals.as_ref(), "LabelAssociationUpdate", |py| {
+                                Py::new(py, EvLabelAssociationUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::MessageLabelAssociationUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.message_label_association_update, locals.as_ref(), "MessageLabelAssociationUpdate", |py| {
+                                Py::new(py, EvMessageLabelAssociationUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::ClearChatUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.clear_chat_update, locals.as_ref(), "ClearChatUpdate", |py| {
+                                Py::new(py, EvClearChatUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::UserStatusMuteUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.user_status_mute_update, locals.as_ref(), "UserStatusMuteUpdate", |py| {
+                                Py::new(py, EvUserStatusMuteUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::DirtyState(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.dirty_state, locals.as_ref(), "DirtyState", |py| {
+                                Py::new(py, EvDirtyState::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         _ => {
@@ -750,6 +879,9 @@ impl Tryx {
             })?;
 
         let client = automation.client();
+        if config.skip_history_sync {
+            client.set_skip_history_sync(true);
+        }
         client_tx
             .send(Some(client))
             .map_err(|e| PyErr::new::<EventDispatchError, _>(e.to_string()))?;

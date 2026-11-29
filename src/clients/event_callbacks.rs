@@ -63,6 +63,23 @@ pub struct EventCallbacks {
     pub server_ack: CallbackList,
     pub app_state_sync_failed: CallbackList,
     pub mex_notification: CallbackList,
+    pub favorite_sticker_update: CallbackList,
+    pub remove_recent_sticker_update: CallbackList,
+    pub call_log_sync: CallbackList,
+    pub reachout_timelock_update: CallbackList,
+    pub missed_call: CallbackList,
+    pub call_ended_elsewhere: CallbackList,
+    pub call_log_history: CallbackList,
+    pub pairing_code_refresh: CallbackList,
+    pub pairing_code_error: CallbackList,
+    pub pairing_qr_codes_exhausted: CallbackList,
+    pub quick_reply_update: CallbackList,
+    pub label_edit_update: CallbackList,
+    pub label_association_update: CallbackList,
+    pub message_label_association_update: CallbackList,
+    pub clear_chat_update: CallbackList,
+    pub user_status_mute_update: CallbackList,
+    pub dirty_state: CallbackList,
 }
 
 impl EventCallbacks {
@@ -124,6 +141,23 @@ impl EventCallbacks {
             server_ack: dispatcher.server_ack_handlers(py),
             app_state_sync_failed: dispatcher.app_state_sync_failed_handlers(py),
             mex_notification: dispatcher.mex_notification_handlers(py),
+            favorite_sticker_update: dispatcher.favorite_sticker_update_handlers(py),
+            remove_recent_sticker_update: dispatcher.remove_recent_sticker_update_handlers(py),
+            call_log_sync: dispatcher.call_log_sync_handlers(py),
+            reachout_timelock_update: dispatcher.reachout_timelock_update_handlers(py),
+            missed_call: dispatcher.missed_call_handlers(py),
+            call_ended_elsewhere: dispatcher.call_ended_elsewhere_handlers(py),
+            call_log_history: dispatcher.call_log_history_handlers(py),
+            pairing_code_refresh: dispatcher.pairing_code_refresh_handlers(py),
+            pairing_code_error: dispatcher.pairing_code_error_handlers(py),
+            pairing_qr_codes_exhausted: dispatcher.pairing_qr_codes_exhausted_handlers(py),
+            quick_reply_update: dispatcher.quick_reply_update_handlers(py),
+            label_edit_update: dispatcher.label_edit_update_handlers(py),
+            label_association_update: dispatcher.label_association_update_handlers(py),
+            message_label_association_update: dispatcher.message_label_association_update_handlers(py),
+            clear_chat_update: dispatcher.clear_chat_update_handlers(py),
+            user_status_mute_update: dispatcher.user_status_mute_update_handlers(py),
+            dirty_state: dispatcher.dirty_state_handlers(py),
         }
     }
 
@@ -193,6 +227,23 @@ impl EventCallbacks {
         push_if!(server_ack, EventKind::ServerAck);
         push_if!(app_state_sync_failed, EventKind::AppStateSyncFailed);
         push_if!(mex_notification, EventKind::MexNotification);
+        push_if!(favorite_sticker_update, EventKind::FavoriteStickerUpdate);
+        push_if!(remove_recent_sticker_update, EventKind::RemoveRecentStickerUpdate);
+        push_if!(call_log_sync, EventKind::CallLogSync);
+        push_if!(reachout_timelock_update, EventKind::ReachoutTimelockUpdate);
+        push_if!(missed_call, EventKind::MissedCall);
+        push_if!(call_ended_elsewhere, EventKind::CallEndedElsewhere);
+        push_if!(call_log_history, EventKind::CallLogHistory);
+        push_if!(pairing_code_refresh, EventKind::PairingCodeRefresh);
+        push_if!(pairing_code_error, EventKind::PairingCodeError);
+        push_if!(pairing_qr_codes_exhausted, EventKind::PairingQrCodesExhausted);
+        push_if!(quick_reply_update, EventKind::QuickReplyUpdate);
+        push_if!(label_edit_update, EventKind::LabelEditUpdate);
+        push_if!(label_association_update, EventKind::LabelAssociationUpdate);
+        push_if!(message_label_association_update, EventKind::MessageLabelAssociationUpdate);
+        push_if!(clear_chat_update, EventKind::ClearChatUpdate);
+        push_if!(user_status_mute_update, EventKind::UserStatusMuteUpdate);
+        push_if!(dirty_state, EventKind::DirtyState);
         kinds
     }
 }

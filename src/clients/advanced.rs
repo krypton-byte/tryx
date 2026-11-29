@@ -172,6 +172,52 @@ impl AdvancedClient {
         Ok(())
     }
 
+    fn skip_history_sync_enabled(&self) -> PyResult<bool> {
+        Ok(self.get_client()?.skip_history_sync_enabled())
+    }
+
+    fn set_skip_history_sync(&self, enabled: bool) -> PyResult<()> {
+        self.get_client()?.set_skip_history_sync(enabled);
+        Ok(())
+    }
+
+    fn ab_props_fetch_enabled(&self) -> PyResult<bool> {
+        Ok(self.get_client()?.ab_props_fetch_enabled())
+    }
+
+    fn set_ab_props_fetch(&self, enabled: bool) -> PyResult<()> {
+        self.get_client()?.set_ab_props_fetch(enabled);
+        Ok(())
+    }
+
+    fn presence_policy(&self) -> PyResult<&'static str> {
+        Ok(match self.get_client()?.presence_policy() {
+            whatsapp_rust::features::PresencePolicy::Automatic => "automatic",
+            whatsapp_rust::features::PresencePolicy::Manual => "manual",
+            _ => "automatic",
+        })
+    }
+
+    fn set_presence_policy(&self, policy: &str) -> PyResult<()> {
+        let parsed = crate::clients::parse_presence_policy(policy)?;
+        self.get_client()?.set_presence_policy(parsed);
+        Ok(())
+    }
+
+    fn wanted_pre_key_count(&self) -> PyResult<usize> {
+        Ok(self.get_client()?.wanted_pre_key_count())
+    }
+
+    fn set_wanted_pre_key_count(&self, count: usize) -> PyResult<()> {
+        self.get_client()?.set_wanted_pre_key_count(count);
+        Ok(())
+    }
+
+    fn set_resend_rate_limit(&self, burst: u32, refill_per_min: u32) -> PyResult<()> {
+        self.get_client()?.set_resend_rate_limit(burst, refill_per_min);
+        Ok(())
+    }
+
     fn reconnect_immediately<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let client = self.get_client()?;
         let locals = get_current_locals(py)?;

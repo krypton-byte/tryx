@@ -12,7 +12,7 @@ use wacore::iq::usync::{
     UserInfoSpec,
 };
 
-use crate::types::{JID, ProfilePicture};
+use crate::types::{JID, LidPnEntry, ProfilePicture, PyJidArg};
 use crate::wacore::iq::usync::{ContactInfo, IsOnWhatsAppResult, UserInfo, UsernameLookupUser};
 
 #[pyclass]
@@ -31,6 +31,21 @@ impl ContactClient {
 
 #[pymethods]
 impl ContactClient {
+    #[pyo3(signature = (jid))]
+    fn get_lid_pn_entry<'py>(&self, py: Python<'py>, jid: PyJidArg<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let locals = get_current_locals(py)?;
+        let jid_value = jid.into_whatsapp_jid()?;
+
+        future_into_py_with_locals::<_, Option<LidPnEntry>>(py, locals, async move {
+            client
+                .get_lid_pn_entry(&jid_value)
+                .await
+                .map(|opt| opt.map(LidPnEntry::from))
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+        })
+    }
+
     fn get_info<'py>(&self, py: Python<'py>, phones: Vec<String>) -> PyResult<Bound<'py, PyAny>> {
         let client = self.get_client()?;
         let locals = get_current_locals(py)?;

@@ -1,4 +1,4 @@
-#[pyclass]
+#[pyclass(frozen)]
 pub struct DeviceProp {
     #[pyo3(get)]
     pub name: String,
@@ -10,254 +10,687 @@ pub struct DeviceProp {
     pub os_version: String,
 }
 
-#[pyclass]
-pub struct EvIdentityChange {
-    #[pyo3(get)]
-    pub user: Py<JID>,
-    #[pyo3(get)]
-    pub lid_user: Option<Py<JID>>,
-    #[pyo3(get)]
-    pub implicit: bool,
+/// Defines a lazy, `OnceLock`-cached event wrapper (`Ev*`) and its materialized
+/// Python payload (`*Data`).
+///
+/// - Both `$ev_name` and `$data_name` are `#[pyclass(frozen)]` to avoid PyO3's
+///   per-access runtime borrow-check overhead.
+/// - `$rust_ty` is stored inline inside `Mutex<Option<$rust_ty>>` (no extra
+///   `Box` heap allocation).
+/// - Fast path on `.data` is a lock-free `OnceLock::get()`.
+/// - Cold path moves fields out of `$rust_ty` (zero `.clone()` on owned
+///   `String`/`Vec`/`Jid`) and immediately drops the Rust event so memory is
+///   not held twice.
+macro_rules! define_lazy_event {
+    (
+        $ev_name:ident,
+        $data_name:ident,
+        $rust_ty:ty,
+        { $( $field:ident : $field_ty:ty ),+ $(,)? },
+        |$py:ident, $src:ident| $build:block
+    ) => {
+        #[pyclass(frozen)]
+        pub struct $data_name {
+            $(
+                #[pyo3(get)]
+                pub $field: $field_ty,
+            )+
+        }
+
+        #[pyclass(frozen)]
+        pub struct $ev_name {
+            inner: std::sync::Mutex<Option<$rust_ty>>,
+            data_cached: OnceLock<Py<$data_name>>,
+        }
+
+        impl $ev_name {
+            #[inline]
+            pub fn new(inner: $rust_ty) -> Self {
+                Self {
+                    inner: std::sync::Mutex::new(Some(inner)),
+                    data_cached: OnceLock::new(),
+                }
+            }
+        }
+
+        impl From<$rust_ty> for $ev_name {
+            #[inline]
+            fn from(event: $rust_ty) -> Self {
+                Self::new(event)
+            }
+        }
+
+        #[pymethods]
+        impl $ev_name {
+            #[getter]
+            fn data(&self, $py: Python<'_>) -> PyResult<Py<$data_name>> {
+                if let Some(cached) = self.data_cached.get() {
+                    return Ok(cached.clone_ref($py));
+                }
+                let mut guard = self
+                    .inner
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                if let Some(cached) = self.data_cached.get() {
+                    return Ok(cached.clone_ref($py));
+                }
+                let $src = guard.take().ok_or_else(|| {
+                    PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(
+                        "event payload already consumed",
+                    )
+                })?;
+                let data: $data_name = $build?;
+                let py_data = Py::new($py, data)?;
+                let _ = self.data_cached.set(py_data.clone_ref($py));
+                Ok(py_data)
+            }
+        }
+    };
 }
 
-impl EvIdentityChange {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::IdentityChange) -> PyResult<Self> {
-        Ok(Self {
-            user: Py::new(py, JID::from(ev.user.clone()))?,
-            lid_user: ev.lid_user.clone().map(|j| Py::new(py, JID::from(j))).transpose()?,
+define_lazy_event!(
+    EvIdentityChange,
+    IdentityChangeData,
+    wacore::types::events::IdentityChange,
+    {
+        user: Py<JID>,
+        lid_user: Option<Py<JID>>,
+        implicit: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(IdentityChangeData {
+            user: Py::new(py, JID::from(ev.user))?,
+            lid_user: ev.lid_user.map(|j| Py::new(py, JID::from(j))).transpose()?,
             implicit: ev.implicit,
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvLockChatUpdate {
-    #[pyo3(get)]
-    pub jid: Py<JID>,
-    #[pyo3(get)]
-    pub locked: Option<bool>,
-    #[pyo3(get)]
-    pub timestamp: Py<PyDateTime>,
-    #[pyo3(get)]
-    pub from_full_sync: bool,
-}
-
-impl EvLockChatUpdate {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::LockChatUpdate) -> PyResult<Self> {
-        Ok(Self {
-            jid: Py::new(py, JID::from(ev.jid.clone()))?,
+define_lazy_event!(
+    EvLockChatUpdate,
+    LockChatUpdateData,
+    wacore::types::events::LockChatUpdate,
+    {
+        jid: Py<JID>,
+        locked: Option<bool>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(LockChatUpdateData {
+            jid: Py::new(py, JID::from(ev.jid))?,
             locked: ev.action.locked,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
             from_full_sync: ev.from_full_sync,
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvFavoritesUpdate {
-    #[pyo3(get)]
-    pub favorite_ids: Vec<String>,
-    #[pyo3(get)]
-    pub timestamp: Py<PyDateTime>,
-    #[pyo3(get)]
-    pub from_full_sync: bool,
-}
-
-impl EvFavoritesUpdate {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::FavoritesUpdate) -> PyResult<Self> {
-        Ok(Self {
-            favorite_ids: ev.action.favorites.iter().filter_map(|f| f.id.clone()).collect(),
+define_lazy_event!(
+    EvFavoritesUpdate,
+    FavoritesUpdateData,
+    wacore::types::events::FavoritesUpdate,
+    {
+        favorite_ids: Vec<String>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(FavoritesUpdateData {
+            favorite_ids: ev
+                .action
+                .favorites
+                .into_iter()
+                .filter_map(|f| f.id)
+                .collect(),
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
             from_full_sync: ev.from_full_sync,
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvStatusPrivacyUpdate {
-    #[pyo3(get)]
-    pub mode: Option<i32>,
-    #[pyo3(get)]
-    pub timestamp: Py<PyDateTime>,
-    #[pyo3(get)]
-    pub from_full_sync: bool,
-}
-
-impl EvStatusPrivacyUpdate {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::StatusPrivacyUpdate) -> PyResult<Self> {
-        Ok(Self {
+define_lazy_event!(
+    EvStatusPrivacyUpdate,
+    StatusPrivacyUpdateData,
+    wacore::types::events::StatusPrivacyUpdate,
+    {
+        mode: Option<i32>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(StatusPrivacyUpdateData {
             mode: ev.action.mode.map(|m| m.to_i32()),
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
             from_full_sync: ev.from_full_sync,
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvUnarchiveChatsSettingUpdate {
-    #[pyo3(get)]
-    pub unarchive_chats: bool,
-    #[pyo3(get)]
-    pub timestamp: Py<PyDateTime>,
-    #[pyo3(get)]
-    pub from_full_sync: bool,
-}
-
-impl EvUnarchiveChatsSettingUpdate {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::UnarchiveChatsSettingUpdate) -> PyResult<Self> {
-        Ok(Self {
+define_lazy_event!(
+    EvUnarchiveChatsSettingUpdate,
+    UnarchiveChatsSettingUpdateData,
+    wacore::types::events::UnarchiveChatsSettingUpdate,
+    {
+        unarchive_chats: bool,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(UnarchiveChatsSettingUpdateData {
             unarchive_chats: ev.unarchive_chats,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
             from_full_sync: ev.from_full_sync,
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvDisableLinkPreviewsUpdate {
-    #[pyo3(get)]
-    pub previews_disabled: bool,
-    #[pyo3(get)]
-    pub timestamp: Py<PyDateTime>,
-    #[pyo3(get)]
-    pub from_full_sync: bool,
-}
-
-impl EvDisableLinkPreviewsUpdate {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::DisableLinkPreviewsUpdate) -> PyResult<Self> {
-        Ok(Self {
+define_lazy_event!(
+    EvDisableLinkPreviewsUpdate,
+    DisableLinkPreviewsUpdateData,
+    wacore::types::events::DisableLinkPreviewsUpdate,
+    {
+        previews_disabled: bool,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(DisableLinkPreviewsUpdateData {
             previews_disabled: ev.previews_disabled,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
             from_full_sync: ev.from_full_sync,
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvContactRemoved {
-    #[pyo3(get)]
-    pub jid: Py<JID>,
-    #[pyo3(get)]
-    pub timestamp: Py<PyDateTime>,
-    #[pyo3(get)]
-    pub from_full_sync: bool,
-}
-
-impl EvContactRemoved {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::ContactRemoved) -> PyResult<Self> {
-        Ok(Self {
-            jid: Py::new(py, JID::from(ev.jid.clone()))?,
+define_lazy_event!(
+    EvContactRemoved,
+    ContactRemovedData,
+    wacore::types::events::ContactRemoved,
+    {
+        jid: Py<JID>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(ContactRemovedData {
+            jid: Py::new(py, JID::from(ev.jid))?,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
             from_full_sync: ev.from_full_sync,
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvOfflineSyncInterrupted {
-    #[pyo3(get)]
-    pub total: i32,
-    #[pyo3(get)]
-    pub delivered: i32,
-}
-
-impl From<&wacore::types::events::OfflineSyncInterrupted> for EvOfflineSyncInterrupted {
-    fn from(ev: &wacore::types::events::OfflineSyncInterrupted) -> Self {
-        Self {
+define_lazy_event!(
+    EvOfflineSyncInterrupted,
+    OfflineSyncInterruptedData,
+    wacore::types::events::OfflineSyncInterrupted,
+    {
+        total: i32,
+        delivered: i32
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(OfflineSyncInterruptedData {
             total: ev.total,
             delivered: ev.delivered,
-        }
+        })
     }
-}
+);
 
-#[pyclass]
-pub struct EvClientExpirationChanged {
-    #[pyo3(get)]
-    pub expires_at: Option<i64>,
-    #[pyo3(get)]
-    pub version: (u32, u32, u32),
-    #[pyo3(get)]
-    pub withdrawn: bool,
-}
-
-impl From<&wacore::types::events::ClientExpirationChanged> for EvClientExpirationChanged {
-    fn from(ev: &wacore::types::events::ClientExpirationChanged) -> Self {
-        Self {
+define_lazy_event!(
+    EvClientExpirationChanged,
+    ClientExpirationChangedData,
+    wacore::types::events::ClientExpirationChanged,
+    {
+        expires_at: Option<i64>,
+        version: (u32, u32, u32),
+        withdrawn: bool
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(ClientExpirationChangedData {
             expires_at: ev.expires_at,
             version: ev.version,
             withdrawn: ev.withdrawn,
-        }
-    }
-}
-
-#[pyclass]
-pub struct EvServerAck {
-    #[pyo3(get)]
-    pub id: String,
-    #[pyo3(get)]
-    pub class: Option<String>,
-    #[pyo3(get)]
-    pub from_: Option<Py<JID>>,
-    #[pyo3(get)]
-    pub error: Option<String>,
-}
-
-impl EvServerAck {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::ServerAck) -> PyResult<Self> {
-        Ok(Self {
-            id: ev.id.clone(),
-            class: ev.class.clone(),
-            from_: ev.from.clone().map(|j| Py::new(py, JID::from(j))).transpose()?,
-            error: ev.error.clone(),
         })
     }
-}
+);
 
-#[pyclass]
-pub struct EvAppStateSyncFailed {
-    #[pyo3(get)]
-    pub fatal: Vec<String>,
-    #[pyo3(get)]
-    pub retryable: Vec<String>,
-    #[pyo3(get)]
-    pub skipped: Vec<String>,
-    #[pyo3(get)]
-    pub connected: bool,
-}
-
-impl From<&wacore::types::events::AppStateSyncFailed> for EvAppStateSyncFailed {
-    fn from(ev: &wacore::types::events::AppStateSyncFailed) -> Self {
-        Self {
-            fatal: ev.fatal.clone(),
-            retryable: ev.retryable.clone(),
-            skipped: ev.skipped.clone(),
-            connected: ev.connected,
-        }
+define_lazy_event!(
+    EvServerAck,
+    ServerAckData,
+    wacore::types::events::ServerAck,
+    {
+        id: String,
+        class: Option<String>,
+        from_: Option<Py<JID>>,
+        error: Option<String>
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(ServerAckData {
+            id: ev.id,
+            class: ev.class,
+            from_: ev.from.map(|j| Py::new(py, JID::from(j))).transpose()?,
+            error: ev.error,
+        })
     }
-}
+);
 
-#[pyclass]
-pub struct EvMexNotification {
-    #[pyo3(get)]
-    pub op_name: String,
-    #[pyo3(get)]
-    pub from_: Option<Py<JID>>,
-    #[pyo3(get)]
-    pub stanza_id: Option<String>,
-    #[pyo3(get)]
-    pub offline: Option<String>,
-    #[pyo3(get)]
-    pub payload_json: String,
-}
+define_lazy_event!(
+    EvAppStateSyncFailed,
+    AppStateSyncFailedData,
+    wacore::types::events::AppStateSyncFailed,
+    {
+        fatal: Vec<String>,
+        retryable: Vec<String>,
+        skipped: Vec<String>,
+        connected: bool
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(AppStateSyncFailedData {
+            fatal: ev.fatal,
+            retryable: ev.retryable,
+            skipped: ev.skipped,
+            connected: ev.connected,
+        })
+    }
+);
 
-impl EvMexNotification {
-    pub fn from_event(py: Python<'_>, ev: &wacore::types::events::MexNotification) -> PyResult<Self> {
-        Ok(Self {
-            op_name: ev.op_name.clone(),
-            from_: ev.from.clone().map(|j| Py::new(py, JID::from(j))).transpose()?,
-            stanza_id: ev.stanza_id.clone(),
-            offline: ev.offline.clone(),
+define_lazy_event!(
+    EvMexNotification,
+    MexNotificationData,
+    wacore::types::events::MexNotification,
+    {
+        op_name: String,
+        from_: Option<Py<JID>>,
+        stanza_id: Option<String>,
+        offline: Option<String>,
+        payload_json: String
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(MexNotificationData {
+            op_name: ev.op_name,
+            from_: ev.from.map(|j| Py::new(py, JID::from(j))).transpose()?,
+            stanza_id: ev.stanza_id,
+            offline: ev.offline,
             payload_json: ev.payload.to_string(),
         })
     }
-}
+);
+
+define_lazy_event!(
+    EvFavoriteStickerUpdate,
+    FavoriteStickerUpdateData,
+    wacore::types::events::FavoriteStickerUpdate,
+    {
+        filehash: String,
+        is_favorite: Option<bool>,
+        direct_path: Option<String>,
+        mimetype: Option<String>,
+        width: Option<u32>,
+        height: Option<u32>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(FavoriteStickerUpdateData {
+            filehash: ev.filehash,
+            is_favorite: ev.action.is_favorite,
+            direct_path: ev.action.direct_path,
+            mimetype: ev.action.mimetype,
+            width: ev.action.width,
+            height: ev.action.height,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvRemoveRecentStickerUpdate,
+    RemoveRecentStickerUpdateData,
+    wacore::types::events::RemoveRecentStickerUpdate,
+    {
+        filehash: String,
+        last_sticker_sent_ts: Option<i64>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(RemoveRecentStickerUpdateData {
+            filehash: ev.filehash,
+            last_sticker_sent_ts: ev.action.last_sticker_sent_ts,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvCallLogSync,
+    CallLogSyncData,
+    wacore::types::events::CallLogSync,
+    {
+        call_creator_jid: Py<JID>,
+        call_id: String,
+        from_me: bool,
+        is_video: Option<bool>,
+        start_time: Option<i64>,
+        duration: Option<i64>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(CallLogSyncData {
+            call_creator_jid: Py::new(py, JID::from(ev.call_creator_jid))?,
+            call_id: ev.call_id,
+            from_me: ev.from_me,
+            is_video: ev.record.is_video,
+            start_time: ev.record.start_time,
+            duration: ev.record.duration,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvReachoutTimelockUpdate,
+    ReachoutTimelockUpdateData,
+    wacore::types::events::ReachoutTimelockUpdate,
+    {
+        is_active: Option<bool>,
+        time_enforcement_ends: Option<String>,
+        from_: Option<Py<JID>>,
+        stanza_id: Option<String>,
+        offline: Option<String>
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(ReachoutTimelockUpdateData {
+            is_active: ev.state.is_active,
+            time_enforcement_ends: ev.state.time_enforcement_ends,
+            from_: ev.from.map(|j| Py::new(py, JID::from(j))).transpose()?,
+            stanza_id: ev.stanza_id,
+            offline: ev.offline,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvMissedCall,
+    MissedCallData,
+    wacore::types::call::MissedCall,
+    {
+        from_: Py<JID>,
+        call_id: String,
+        timestamp: Py<PyDateTime>,
+        reason: String
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(MissedCallData {
+            from_: Py::new(py, JID::from(ev.from))?,
+            call_id: ev.call_id,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            reason: format!("{:?}", ev.reason),
+        })
+    }
+);
+
+define_lazy_event!(
+    EvCallEndedElsewhere,
+    CallEndedElsewhereData,
+    wacore::types::call::CallEndedElsewhere,
+    {
+        from_: Py<JID>,
+        call_id: String,
+        timestamp: Py<PyDateTime>,
+        outcome: String
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(CallEndedElsewhereData {
+            from_: Py::new(py, JID::from(ev.from))?,
+            call_id: ev.call_id,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            outcome: format!("{:?}", ev.outcome),
+        })
+    }
+);
+
+define_lazy_event!(
+    EvCallLogHistory,
+    CallLogHistoryData,
+    wacore::types::events::CallLogHistory,
+    {
+        call_creator_jid: Option<Py<JID>>,
+        call_id: Option<String>,
+        from_me: Option<bool>,
+        is_video: Option<bool>,
+        start_time: Option<i64>,
+        duration: Option<i64>,
+        timestamp: Option<Py<PyDateTime>>,
+        sync_type: Option<i32>,
+        chunk_order: Option<u32>
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(CallLogHistoryData {
+            call_creator_jid: ev
+                .call_creator_jid
+                .map(|j| Py::new(py, JID::from(j)))
+                .transpose()?,
+            call_id: ev.record.call_id,
+            from_me: ev.from_me,
+            is_video: ev.record.is_video,
+            start_time: ev.record.start_time,
+            duration: ev.record.duration,
+            timestamp: ev
+                .timestamp
+                .map(|ts| timestamp_to_py_datetime(py, ts))
+                .transpose()?,
+            sync_type: ev.sync_type,
+            chunk_order: ev.chunk_order,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvPairingCodeRefresh,
+    PairingCodeRefreshData,
+    wacore::types::events::PairingCodeRefresh,
+    {
+        force_manual: bool
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(PairingCodeRefreshData {
+            force_manual: ev.force_manual,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvPairingCodeError,
+    PairingCodeErrorData,
+    wacore::types::events::PairingCodeError,
+    {
+        rejection: Option<String>,
+        backoff_secs: Option<f64>,
+        error: String
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(PairingCodeErrorData {
+            rejection: ev.rejection.map(|r| format!("{r:?}")),
+            backoff_secs: ev.backoff.map(|d| d.as_secs_f64()),
+            error: ev.error,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvPairingQrCodesExhausted,
+    PairingQrCodesExhaustedData,
+    wacore::types::events::PairingQrCodesExhausted,
+    {
+        disconnected: bool
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(PairingQrCodesExhaustedData {
+            disconnected: ev.disconnected,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvQuickReplyUpdate,
+    QuickReplyUpdateData,
+    wacore::types::events::QuickReplyUpdate,
+    {
+        id: String,
+        shortcut: Option<String>,
+        message: Option<String>,
+        keywords: Vec<String>,
+        count: Option<i32>,
+        deleted: Option<bool>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(QuickReplyUpdateData {
+            id: ev.id,
+            shortcut: ev.action.shortcut,
+            message: ev.action.message,
+            keywords: ev.action.keywords,
+            count: ev.action.count,
+            deleted: ev.action.deleted,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvLabelEditUpdate,
+    LabelEditUpdateData,
+    wacore::types::events::LabelEditUpdate,
+    {
+        label_id: String,
+        name: Option<String>,
+        color: Option<i32>,
+        predefined_id: Option<i32>,
+        deleted: Option<bool>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(LabelEditUpdateData {
+            label_id: ev.label_id,
+            name: ev.action.name,
+            color: ev.action.color,
+            predefined_id: ev.action.predefined_id,
+            deleted: ev.action.deleted,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvLabelAssociationUpdate,
+    LabelAssociationUpdateData,
+    wacore::types::events::LabelAssociationUpdate,
+    {
+        label_id: String,
+        chat_jid: Py<JID>,
+        labeled: Option<bool>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(LabelAssociationUpdateData {
+            label_id: ev.label_id,
+            chat_jid: Py::new(py, JID::from(ev.chat_jid))?,
+            labeled: ev.action.labeled,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvMessageLabelAssociationUpdate,
+    MessageLabelAssociationUpdateData,
+    wacore::types::events::MessageLabelAssociationUpdate,
+    {
+        label_id: String,
+        chat_jid: Py<JID>,
+        message_id: String,
+        labeled: Option<bool>,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(MessageLabelAssociationUpdateData {
+            label_id: ev.label_id,
+            chat_jid: Py::new(py, JID::from(ev.chat_jid))?,
+            message_id: ev.message_id,
+            labeled: ev.action.labeled,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvClearChatUpdate,
+    ClearChatUpdateData,
+    wacore::types::events::ClearChatUpdate,
+    {
+        jid: Py<JID>,
+        delete_starred: bool,
+        delete_media: bool,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(ClearChatUpdateData {
+            jid: Py::new(py, JID::from(ev.jid))?,
+            delete_starred: ev.delete_starred,
+            delete_media: ev.delete_media,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvUserStatusMuteUpdate,
+    UserStatusMuteUpdateData,
+    wacore::types::events::UserStatusMuteUpdate,
+    {
+        jid: Py<JID>,
+        muted: bool,
+        timestamp: Py<PyDateTime>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(UserStatusMuteUpdateData {
+            jid: Py::new(py, JID::from(ev.jid))?,
+            muted: ev.muted,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvDirtyState,
+    DirtyStateData,
+    wacore::types::events::DirtyState,
+    {
+        dirty_type: String,
+        timestamp: Option<u64>
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(DirtyStateData {
+            dirty_type: format!("{:?}", ev.dirty_type),
+            timestamp: ev.timestamp,
+        })
+    }
+);

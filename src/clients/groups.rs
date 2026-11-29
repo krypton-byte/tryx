@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use pyo3::types::PyDictMethods;
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
@@ -891,6 +892,57 @@ impl GroupsClient {
                     })
                     .collect::<Vec<_>>();
                 Ok(overviews)
+            })
+        })
+    }
+
+    #[pyo3(signature = (jid, participants, opted_in_receivers, history_messages))]
+    fn add_participants_with_history<'py>(
+        &self,
+        py: Python<'py>,
+        jid: Py<JID>,
+        participants: Vec<Py<JID>>,
+        opted_in_receivers: Vec<Py<JID>>,
+        history_messages: Vec<Py<PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
+        let participant_values: Vec<whatsapp_rust::Jid> =
+            participants.iter().map(|p| p.bind(py).borrow().as_whatsapp_jid()).collect();
+        let receiver_values: Vec<whatsapp_rust::Jid> = opted_in_receivers
+            .iter()
+            .map(|p| p.bind(py).borrow().as_whatsapp_jid())
+            .collect();
+        let decoded_messages = history_messages
+            .iter()
+            .map(|m| crate::events::proto_cache::decode_py_proto::<waproto::whatsapp::WebMessageInfo>(py, m))
+            .collect::<PyResult<Vec<_>>>()?;
+        let locals = get_current_locals(py)?;
+
+        future_into_py_with_locals::<_, Py<pyo3::types::PyDict>>(py, locals, async move {
+            let res = client
+                .groups()
+                .add_participants_with_history(
+                    jid_value,
+                    &participant_values,
+                    &receiver_values,
+                    &decoded_messages,
+                )
+                .await
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+            Python::attach(|py| {
+                let d = pyo3::types::PyDict::new(py);
+                let py_participants = res
+                    .participants
+                    .into_iter()
+                    .map(|item| {
+                        let p = ParticipantChangeResponse::from_inner(py, item)?;
+                        Py::new(py, p)
+                    })
+                    .collect::<PyResult<Vec<_>>>()?;
+                d.set_item("participants", py_participants)?;
+                d.set_item("history_share", format!("{:?}", res.history_share))?;
+                Ok(d.unbind())
             })
         })
     }
