@@ -14,15 +14,6 @@ pub struct StatusClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl StatusClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-}
-
 #[pymethods]
 impl StatusClient {
     #[pyo3(signature = (text, background_argb, font, recipients, options=None))]
@@ -41,7 +32,7 @@ impl StatusClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let recipient_values = recipients
             .iter()
@@ -91,7 +82,7 @@ impl StatusClient {
         let upload_ref = upload.bind(py).borrow();
         let upload_value = upload_ref.inner.clone();
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let thumbnail_value = thumbnail.to_vec();
         let recipient_values = recipients
@@ -139,7 +130,7 @@ impl StatusClient {
         let upload_ref = upload.bind(py).borrow();
         let upload_value = upload_ref.inner.clone();
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let thumbnail_value = thumbnail.to_vec();
         let recipient_values = recipients
@@ -184,7 +175,7 @@ impl StatusClient {
 
         let message_value: WhatsappMessage = crate::events::proto_cache::decode_py_proto(py, &message)?;
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let recipient_values = recipients
             .iter()
@@ -219,7 +210,7 @@ impl StatusClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let recipient_values = recipients
             .iter()

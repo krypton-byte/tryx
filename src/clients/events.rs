@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
+use pyo3::{Bound, Py, PyAny, PyResult, Python, pyclass, pymethods};
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
@@ -11,15 +11,6 @@ use crate::types::JID;
 #[pyclass]
 pub struct EventsClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
-}
-
-impl EventsClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
 }
 
 #[pyclass(eq, eq_int, from_py_object)]
@@ -55,7 +46,7 @@ impl EventsClient {
         is_scheduled_call: Option<bool>,
         extra_guests_allowed: Option<bool>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let params = EventCreationParams::builder()
             .name(name)
@@ -94,7 +85,7 @@ impl EventsClient {
         response: EventResponse,
         extra_guest_count: Option<i32>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let creator = event_creator_jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;

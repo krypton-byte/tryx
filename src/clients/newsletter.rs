@@ -19,18 +19,12 @@ impl NewsletterClient {
         Self { client_rx }
     }
 
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
 }
 
 #[pymethods]
 impl NewsletterClient {
     fn get_admin_info<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         future_into_py_with_locals::<_, Py<NewsletterAdminInfo>>(py, locals, async move {
@@ -41,7 +35,7 @@ impl NewsletterClient {
     }
 
     fn get_followers<'py>(&self, py: Python<'py>, jid: Py<JID>, count: u32) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         future_into_py_with_locals::<_, Vec<Py<NewsletterFollower>>>(py, locals, async move {
@@ -51,7 +45,7 @@ impl NewsletterClient {
         })
     }
     fn list_subscribed<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Vec<Py<NewsletterMetadata>>>(py, locals, async move {
@@ -73,7 +67,7 @@ impl NewsletterClient {
     }
 
     fn get_metadata<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         future_into_py_with_locals::<_, Py<NewsletterMetadata>>(py, locals, async move {
@@ -94,7 +88,7 @@ impl NewsletterClient {
         py: Python<'py>,
         invite_code: String,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Py<NewsletterMetadata>>(py, locals, async move {
@@ -123,7 +117,7 @@ impl NewsletterClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Py<NewsletterMetadata>>(py, locals, async move {
@@ -140,7 +134,7 @@ impl NewsletterClient {
     }
 
     fn join<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -158,7 +152,7 @@ impl NewsletterClient {
     }
 
     fn leave<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -186,7 +180,7 @@ impl NewsletterClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -208,7 +202,7 @@ impl NewsletterClient {
         py: Python<'py>,
         jid: Py<JID>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -227,7 +221,7 @@ impl NewsletterClient {
         jid: Py<JID>,
         message: Py<PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let message_value: WhatsappMessage = crate::events::proto_cache::decode_py_proto(py, &message)?;
@@ -248,7 +242,7 @@ impl NewsletterClient {
         server_id: u64,
         reaction: String,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -268,7 +262,7 @@ impl NewsletterClient {
         jid: Py<JID>,
         muted: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -288,7 +282,7 @@ impl NewsletterClient {
         jid: Py<JID>,
         muted: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -309,7 +303,7 @@ impl NewsletterClient {
         message_id: String,
         message: Py<PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let message_value: WhatsappMessage = crate::events::proto_cache::decode_py_proto(py, &message)?;
@@ -330,7 +324,7 @@ impl NewsletterClient {
         jid: Py<JID>,
         message_id: String,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -352,7 +346,7 @@ impl NewsletterClient {
         count: u32,
         before: Option<u64>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
 

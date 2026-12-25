@@ -20,20 +20,11 @@ pub struct ContactClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl ContactClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-}
-
 #[pymethods]
 impl ContactClient {
     #[pyo3(signature = (jid))]
     fn get_lid_pn_entry<'py>(&self, py: Python<'py>, jid: PyJidArg<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.into_whatsapp_jid()?;
 
@@ -47,7 +38,7 @@ impl ContactClient {
     }
 
     fn get_info<'py>(&self, py: Python<'py>, phones: Vec<String>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Vec<Py<ContactInfo>>>(py, locals, async move {
@@ -78,7 +69,7 @@ impl ContactClient {
     }
 
     fn get_user_info<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let spec = UserInfoSpec::new(vec![jid_value], wacore::time::now_millis().to_string());
@@ -115,7 +106,7 @@ impl ContactClient {
         username: String,
         username_key: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Option<Py<UsernameLookupUser>>>(py, locals, async move {
@@ -148,7 +139,7 @@ impl ContactClient {
         jid: Py<JID>,
         preview: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_obj = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -176,7 +167,7 @@ impl ContactClient {
     }
 
     fn is_on_whatsapp<'py>(&self, py: Python<'py>, jid: Vec<Py<JID>>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
 
         let jid_values = jid
             .into_iter()

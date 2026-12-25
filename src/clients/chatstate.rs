@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
+use pyo3::{Bound, Py, PyAny, PyResult, Python, pyclass, pymethods};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
 use whatsapp_rust::Client;
@@ -13,15 +13,6 @@ pub struct ChatstateClient {
 	pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl ChatstateClient {
-	fn get_client(&self) -> PyResult<Arc<Client>> {
-		self.client_rx
-			.borrow()
-			.clone()
-			.ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-	}
-}
-
 #[pymethods]
 impl ChatstateClient {
 	fn send<'py>(
@@ -30,7 +21,7 @@ impl ChatstateClient {
 		to: Py<JID>,
 		state: ChatStateType,
 	) -> PyResult<Bound<'py, PyAny>> {
-		let client = self.get_client()?;
+		let client = crate::clients::require_client(&self.client_rx)?;
 		let to_value = to.bind(py).borrow().as_whatsapp_jid();
 		let state_value: whatsapp_rust::ChatActivity = state.into();
 		let locals = get_current_locals(py)?;
@@ -46,7 +37,7 @@ impl ChatstateClient {
 	}
 
 	fn send_composing<'py>(&self, py: Python<'py>, to: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-		let client = self.get_client()?;
+		let client = crate::clients::require_client(&self.client_rx)?;
 		let to_value = to.bind(py).borrow().as_whatsapp_jid();
 		let locals = get_current_locals(py)?;
 
@@ -61,7 +52,7 @@ impl ChatstateClient {
 	}
 
 	fn send_recording<'py>(&self, py: Python<'py>, to: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-		let client = self.get_client()?;
+		let client = crate::clients::require_client(&self.client_rx)?;
 		let to_value = to.bind(py).borrow().as_whatsapp_jid();
 		let locals = get_current_locals(py)?;
 
@@ -76,7 +67,7 @@ impl ChatstateClient {
 	}
 
 	fn send_paused<'py>(&self, py: Python<'py>, to: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-		let client = self.get_client()?;
+		let client = crate::clients::require_client(&self.client_rx)?;
 		let to_value = to.bind(py).borrow().as_whatsapp_jid();
 		let locals = get_current_locals(py)?;
 

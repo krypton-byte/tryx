@@ -21,13 +21,6 @@ pub struct ChatActionsClient {
 }
 
 impl ChatActionsClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-
     fn decode_sync_action_message_range(
         py: Python<'_>,
         message_range: Option<Py<PyAny>>,
@@ -143,7 +136,7 @@ impl ChatActionsClient {
         jid: Py<JID>,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -164,7 +157,7 @@ impl ChatActionsClient {
         jid: Py<JID>,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -180,7 +173,7 @@ impl ChatActionsClient {
     }
 
     fn pin_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -195,7 +188,7 @@ impl ChatActionsClient {
     }
 
     fn unpin_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -210,7 +203,7 @@ impl ChatActionsClient {
     }
 
     fn mute_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -230,7 +223,7 @@ impl ChatActionsClient {
         jid: Py<JID>,
         mute_end_timestamp_ms: i64,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -245,7 +238,7 @@ impl ChatActionsClient {
     }
 
     fn unmute_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -267,7 +260,7 @@ impl ChatActionsClient {
         message_id: String,
         from_me: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant_jid_value = participant_jid
             .as_ref()
@@ -301,7 +294,7 @@ impl ChatActionsClient {
         message_id: String,
         from_me: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant_jid_value = participant_jid
             .as_ref()
@@ -334,7 +327,7 @@ impl ChatActionsClient {
         read: bool,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -356,7 +349,7 @@ impl ChatActionsClient {
         delete_media: bool,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -381,7 +374,7 @@ impl ChatActionsClient {
         delete_media: bool,
         message_timestamp: Option<i64>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant_jid_value = participant_jid
             .as_ref()
@@ -416,7 +409,7 @@ impl ChatActionsClient {
         delete_media: bool,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
         let locals = get_current_locals(py)?;
@@ -451,7 +444,7 @@ impl ChatActionsClient {
         first_name: Option<String>,
         save_on_primary_addressbook: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -472,7 +465,7 @@ impl ChatActionsClient {
         original_id: String,
         new_message: Py<PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let message_value: wa::Message = crate::events::proto_cache::decode_py_proto(py, &new_message)?;
         let locals = get_current_locals(py)?;
@@ -499,7 +492,7 @@ impl ChatActionsClient {
         message_id: String,
         original_sender: Option<Py<JID>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let revoke_type = original_sender
             .as_ref()
@@ -528,7 +521,7 @@ impl ChatActionsClient {
         from_me: bool,
         participant_jid: Option<Py<JID>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant = participant_jid
             .as_ref()
@@ -556,7 +549,7 @@ impl ChatActionsClient {
     }
 
     fn set_keep_chats_archived<'py>(&self, py: Python<'py>, keep: bool) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
             client
@@ -569,12 +562,12 @@ impl ChatActionsClient {
     }
 
     fn link_previews_disabled(&self) -> PyResult<Option<bool>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         Ok(client.app_state_settings().link_previews_disabled())
     }
 
     fn primary_link_preview_support(&self) -> PyResult<Option<(bool, bool)>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         Ok(client.primary_link_preview_support())
     }
 }

@@ -15,16 +15,6 @@ pub struct VoipClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl VoipClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx.borrow().clone().ok_or_else(|| {
-            pyo3::exceptions::PyRuntimeError::new_err(
-                "Client is not running. Call Tryx.run() first.",
-            )
-        })
-    }
-}
-
 #[pyclass]
 pub struct CallHandle {
     inner: Arc<whatsapp_rust::voip::CallHandle>,
@@ -338,7 +328,7 @@ impl VoipClient {
                 return Err(pyo3::exceptions::PyValueError::new_err("offer_timeout_secs must be positive"));
             }
         }
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let peer_value = peer.bind(py).borrow().as_whatsapp_jid();
         let bridge = bridge_from_python(py, Some(audio_source), Some(audio_sink), None, None)?;
         let source = bridge.audio_source.ok_or_else(|| {
@@ -395,7 +385,7 @@ impl VoipClient {
                 return Err(pyo3::exceptions::PyValueError::new_err("offer_timeout_secs must be positive"));
             }
         }
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let peer_value = peer.bind(py).borrow().as_whatsapp_jid();
         let bridge = bridge_from_python(py, Some(audio_source), Some(audio_sink), Some(video_source), Some(video_sink))?;
         let source = bridge.audio_source.ok_or_else(|| pyo3::exceptions::PyRuntimeError::new_err("audio source adapter is missing"))?;
@@ -423,7 +413,7 @@ impl VoipClient {
     }
 
     fn group_call<'py>(&self, py: Python<'py>, peers: Vec<Py<JID>>, audio_source: Py<PyAny>, audio_sink: Py<PyAny>, video_source: Option<Py<PyAny>>, video_sink: Option<Py<PyAny>>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let targets: Vec<_> = peers.iter().map(|p| p.bind(py).borrow().as_whatsapp_jid()).collect();
         let bridge = bridge_from_python(py, Some(audio_source), Some(audio_sink), video_source, video_sink)?;
         let source = bridge.audio_source.ok_or_else(|| pyo3::exceptions::PyRuntimeError::new_err("audio source adapter is missing"))?;
@@ -441,7 +431,7 @@ impl VoipClient {
 
     fn join_call_link<'py>(&self, py: Python<'py>, token_or_url: String, media: String, audio_source: Py<PyAny>, audio_sink: Py<PyAny>, video_source: Option<Py<PyAny>>, video_sink: Option<Py<PyAny>>) -> PyResult<Bound<'py, PyAny>> {
         let media = match media.as_str() { "audio" => CallLinkMedia::Audio, "video" => CallLinkMedia::Video, _ => return Err(pyo3::exceptions::PyValueError::new_err("media must be audio or video")) };
-        let client = self.get_client()?; let bridge = bridge_from_python(py, Some(audio_source), Some(audio_sink), video_source, video_sink)?;
+        let client = crate::clients::require_client(&self.client_rx)?; let bridge = bridge_from_python(py, Some(audio_source), Some(audio_sink), video_source, video_sink)?;
         let source = bridge.audio_source.ok_or_else(|| pyo3::exceptions::PyRuntimeError::new_err("audio source adapter is missing"))?; let sink = bridge.audio_sink.ok_or_else(|| pyo3::exceptions::PyRuntimeError::new_err("audio sink adapter is missing"))?; let video = bridge.video_source.zip(bridge.video_sink); let mut tasks = bridge.tasks; let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Py<CallHandle>>(py, locals, async move {
             let voip = client.voip();

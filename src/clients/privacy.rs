@@ -12,19 +12,10 @@ pub struct PrivacyClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl PrivacyClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-}
-
 #[pymethods]
 impl PrivacyClient {
     fn fetch_settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Vec<Py<PrivacySetting>>>(py, locals, async move {
@@ -57,7 +48,7 @@ impl PrivacyClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Option<String>>(py, locals, async move {
             client
@@ -82,7 +73,7 @@ impl PrivacyClient {
         }
 
         let update_value = update.bind(py).borrow().to_rust_update(py);
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Option<String>>(py, locals, async move {
             client
@@ -98,7 +89,7 @@ impl PrivacyClient {
         py: Python<'py>,
         duration_seconds: u32,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals(py, locals, async move {
