@@ -50,9 +50,15 @@ fn extract_bytes_opt(py: Python<'_>, res: &Py<PyAny>) -> StoreResult<Option<Vec<
 
 type PyStoreFuture = Pin<Box<dyn Future<Output = PyResult<Py<PyAny>>> + Send>>;
 
+/// Capability bitmask probed once when `PythonStore` is constructed so optional
+/// trait methods never incur per-call `hasattr` or GIL round-trips.
+const CAP_DELETE_VERSION: u32 = 1 << 0;
+const CAP_COMMIT_SNAPSHOT_WITH_LABELS: u32 = 1 << 1;
+
 pub struct PythonStore {
     pub py_obj: Py<pyo3::PyAny>,
     locals: Arc<RwLock<Option<TaskLocals>>>,
+    caps: u32,
 }
 
 impl Clone for PythonStore {
@@ -60,16 +66,30 @@ impl Clone for PythonStore {
         Python::attach(|py| Self {
             py_obj: self.py_obj.clone_ref(py),
             locals: Arc::clone(&self.locals),
+            caps: self.caps,
         })
     }
 }
 
 impl PythonStore {
+    fn probe_caps(py: Python<'_>, py_obj: &Py<pyo3::PyAny>) -> u32 {
+        let bound = py_obj.bind(py);
+        let mut caps = 0u32;
+        if bound.hasattr("delete_version").unwrap_or(false) {
+            caps |= CAP_DELETE_VERSION;
+        }
+        if bound.hasattr("commit_snapshot_with_labels").unwrap_or(false) {
+            caps |= CAP_COMMIT_SNAPSHOT_WITH_LABELS;
+        }
+        caps
+    }
+
     pub fn new_with_locals(
         py_obj: Py<pyo3::PyAny>,
         locals: Arc<RwLock<Option<TaskLocals>>>,
     ) -> Self {
-        Self { py_obj, locals }
+        let caps = Python::attach(|py| Self::probe_caps(py, &py_obj));
+        Self { py_obj, locals, caps }
     }
 
     /// Convert a Python coroutine into a Rust `Future`, binding it to the active
@@ -395,6 +415,31 @@ impl AppSyncStore for PythonStore {
         self.set_version(name, state).await
     }
 
+    async fn commit_snapshot_with_labels(
+        &self,
+        name: &str,
+        state: HashState,
+        mutation_macs: &[AppStateMutationMAC],
+        _label_commit: Option<wacore::types::labels::LabelCommit<'_>>,
+    ) -> StoreResult<()> {
+        if (self.caps & CAP_COMMIT_SNAPSHOT_WITH_LABELS) != 0 {
+            let state_c = serde_json::to_vec(&state).map_err(make_err)?;
+            let macs_c = serde_json::to_vec(mutation_macs).map_err(make_err)?;
+            self.call_kw("commit_snapshot_with_labels", |py, kw| {
+                kw.set_item("name", name)?;
+                kw.set_item("state", PyBytes::new(py, &state_c))?;
+                kw.set_item("mutation_macs", PyBytes::new(py, &macs_c))
+            })
+            .await?;
+            return Ok(());
+        }
+        self.clear_mutation_macs(name).await?;
+        if !mutation_macs.is_empty() {
+            self.put_mutation_macs(name, state.version, mutation_macs).await?;
+        }
+        self.set_version(name, state).await
+    }
+
     async fn set_sync_key(&self, key_id: &[u8], key: AppStateSyncKey) -> StoreResult<()> {
         let key_c = serde_json::to_vec(&key).map_err(make_err)?;
         self.call_kw("set_sync_key", |py, kw| {
@@ -413,22 +458,11 @@ impl AppSyncStore for PythonStore {
     }
 
     async fn delete_version(&self, name: &str) -> StoreResult<()> {
-        let fut = Python::attach(|py| -> StoreResult<_> {
-            let obj = self.py_obj.bind(py);
-            if obj.hasattr("delete_version").unwrap_or(false) {
-                let kwargs = PyDict::new(py);
-                kwargs.set_item("name", name).map_err(make_err)?;
-                let coro = obj
-                    .call_method("delete_version", (), Some(&kwargs))
-                    .map_err(make_err)?;
-                Ok(Some(self.coro_into_future(coro)?))
-            } else {
-                Ok(None)
-            }
-        })?;
-        if let Some(f) = fut {
-            f.await.map_err(make_err)?;
+        if (self.caps & CAP_DELETE_VERSION) == 0 {
+            return Ok(());
         }
+        self.call_kw("delete_version", |_py, kw| kw.set_item("name", name))
+            .await?;
         Ok(())
     }
 
