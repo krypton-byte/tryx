@@ -80,6 +80,10 @@ need to materialize `event.data` or `raw_proto`:
 - `event.is_from_me`, `event.is_group`, `event.push_name`
 - `event.text`, `event.caption`, `event.media_type`, `event.has_media`
 
+### Lazy Client Events (`OnceLock` `.data`)
+
+All client-level sync, business, username, scheduled-message, and label events use frozen `Ev*` wrappers backed by `OnceLock<*Data>` so Python objects are only materialized when `.data` is accessed.
+
 ### `EvHistorySync` Lazy Decompression
 
 `EvHistorySync` wraps `LazyHistorySync` and inflates payloads off-GIL only when
@@ -104,16 +108,21 @@ is available without inflating.
 - `EvOfflineSyncCompleted`
 - `EvOfflineSyncInterrupted`
 - `EvAppStateSyncFailed`
+- `EvDirtyState`
 
 ### Pairing
 
 - `EvPairingQrCode`
 - `EvPairingCode`
+- `EvPairingCodeRefresh`
+- `EvPairingCodeError`
+- `EvPairingQrCodesExhausted`
+- `EvCompanionCodeRequest`
 - `EvPairSuccess`
 - `EvPairError`
 - `EvQrScannedWithoutMultidevice`
 
-### Messaging
+### Messaging & Scheduled
 
 - `EvMessage`
 - `EvReceipt`
@@ -121,6 +130,9 @@ is available without inflating.
 - `EvUndecryptableMessage`
 - `EvNotification`
 - `EvMexNotification`
+- `EvScheduledMessageRevealed`
+- `EvScheduledMessagePosted`
+- `EvFullHistorySyncOnDemandResponse`
 
 ### Sync Actions
 
@@ -137,8 +149,19 @@ is available without inflating.
 - `EvStatusPrivacyUpdate`
 - `EvUnarchiveChatsSettingUpdate`
 - `EvDisableLinkPreviewsUpdate`
+- `EvChatThemeUpdate`
+- `EvNoteEditUpdate`
+- `EvQuickReplyUpdate`
+- `EvLabelEditUpdate`
+- `EvLabelAssociationUpdate`
+- `EvMessageLabelAssociationUpdate`
+- `EvLabelSublistUpdate`
+- `EvClearChatUpdate`
+- `EvUserStatusMuteUpdate`
+- `EvFavoriteStickerUpdate`
+- `EvRemoveRecentStickerUpdate`
 
-### Contact, Profile, Presence
+### Contact, Profile, Presence & Usernames
 
 - `EvPushNameUpdate`
 - `EvSelfPushNameUpdated`
@@ -151,11 +174,21 @@ is available without inflating.
 - `EvContactNumberChanged`
 - `EvContactSyncRequested`
 - `EvIdentityChange`
+- `EvUsernameSet`
+- `EvUsernameDelete`
+- `EvOwnUsernameUpdate`
 
-### Device and Business
+### Device, Business & Call Logs
 
 - `EvDeviceListUpdate`
 - `EvBusinessStatusUpdate`
+- `EvDeviceAgentUpdate`
+- `EvChatAssignmentUpdate`
+- `EvReachoutTimelockUpdate`
+- `EvCallLogSync`
+- `EvCallLogHistory`
+- `EvMissedCall`
+- `EvCallEndedElsewhere`
 
 ### Group, Newsletter, and Calls
 

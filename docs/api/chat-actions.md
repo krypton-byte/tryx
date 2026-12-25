@@ -70,6 +70,11 @@ async def resolve_ticket(client, chat_jid, msg_id):
 !!! warning "Message identity"
     For group messages, include participant identity when needed. Wrong `(message_id, participant)` combinations may lead to no-op operations.
 
+## App-State Settings Helpers
+
+- `await client.chat_actions.set_keep_chats_archived(keep)` toggles whether archived chats stay archived on new messages.
+- `client.chat_actions.link_previews_disabled()` and `client.chat_actions.primary_link_preview_support()` query synced link-preview settings.
+
 ## Related Docs
 
 - [Events API](events.md)

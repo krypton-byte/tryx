@@ -8,7 +8,7 @@
 ---
 
 `TryxClient` is the runtime facade passed to every handler, and it exposes
-a root messaging surface plus 17 namespace clients.
+a root messaging surface (including `link_preview` and `generate_link_preview`) plus 25 namespace clients.
 
 !!! tip "How to read this section"
     1. Start with this gateway page.
@@ -38,6 +38,14 @@ flowchart TD
     A --> Q[comments]
     A --> R[events]
     A --> S[voip]
+    A --> T[scheduled]
+    A --> U[chat_themes]
+    A --> V[assignments]
+    A --> W[quick_replies]
+    A --> X[business]
+    A --> Y[bots]
+    A --> Z[mex]
+    A --> AA[settings]
 ```
 
 ## Namespace Router
@@ -112,8 +120,9 @@ primitives. All `to` parameters accept either a `JID` object or a JID string
 | `send_sticker(...)` | Sticker helper | Lightweight reactions |
 | `request_media_reupload(...)` | Recover stale media | Retry failed downloads |
 
-!!! tip "Bounded Signal Cache & Graceful Shutdown"
-    Pass `signal_cache_max_entries` to `Tryx(backend, signal_cache_max_entries=1024)` to cap in-memory Signal ratchet caches, and call `await app.shutdown()` for clean disconnection.
+!!! tip "Runtime Tuning, Link Previews & Graceful Shutdown"
+    `Tryx(...)` accepts optional tuning flags: `signal_cache_max_entries`, `skip_history_sync`, `ab_props_fetch`, `presence_policy` (`"automatic"` or `"manual"`), `wanted_pre_key_count`, `resend_rate_limit`, and `ack_queue_limits`.
+    Pass `link_preview=True` to `client.send_text(...)` / `client.reply_text(...)` or call `await client.generate_link_preview(url)` for rich URL previews, and call `await app.shutdown()` for clean disconnection.
 
 !!! warning "Reconnect-safe pattern"
     Avoid caching `TryxClient` on global module state across runtime

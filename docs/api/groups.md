@@ -83,6 +83,11 @@ async def process_requests(client, group_jid):
     Participant mutations can return per-user status via `ParticipantChangeResponse`.
     Always inspect each response item and do not treat list-returning calls as all-or-nothing.
 
+## Group History Sharing & Overviews
+
+- `await client.groups.add_participants_with_history(jid, participants, opted_in_receivers, history_messages)` adds participants and shares recent `WebMessageInfo` history with opted-in receivers.
+- `await client.groups.fetch_overviews(jids)` fetches lightweight group metadata overviews in bulk.
+
 ## Related Docs
 
 - [Community Namespace](community.md)

@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use buffa::Message;
+use waproto::protobuf::Message;
 use pyo3::prelude::*;
 
 use whatsapp_rust::{

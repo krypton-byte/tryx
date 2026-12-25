@@ -588,32 +588,64 @@ pub struct SendResult {
     pub to: Py<JID>
 }
 
-#[pyclass]
+#[pyclass(frozen)]
+pub struct LidPnEntry {
+    #[pyo3(get)]
+    pub lid: String,
+    #[pyo3(get)]
+    pub phone_number: String,
+    #[pyo3(get)]
+    pub created_at: i64,
+    #[pyo3(get)]
+    pub learning_source: String,
+}
+
+impl From<wacore::types::lid_pn::LidPnEntry> for LidPnEntry {
+    fn from(value: wacore::types::lid_pn::LidPnEntry) -> Self {
+        Self {
+            lid: value.lid.to_string(),
+            phone_number: value.phone_number.to_string(),
+            created_at: value.created_at,
+            learning_source: value.learning_source.as_str().to_string(),
+        }
+    }
+}
+
+#[pyclass(frozen)]
 pub struct MediaReuploadResult {
     #[pyo3(get)]
     pub status: String,
     #[pyo3(get)]
     pub direct_path: Option<String>,
+    #[pyo3(get)]
+    pub message_secret: Option<Vec<u8>>,
 }
 
 impl From<whatsapp_rust::MediaRetryResult> for MediaReuploadResult {
     fn from(value: whatsapp_rust::MediaRetryResult) -> Self {
         match value {
-            whatsapp_rust::MediaRetryResult::Success { direct_path } => Self {
+            whatsapp_rust::MediaRetryResult::Success {
+                direct_path,
+                message_secret,
+            } => Self {
                 status: "success".to_string(),
                 direct_path: Some(direct_path),
+                message_secret,
             },
             whatsapp_rust::MediaRetryResult::GeneralError => Self {
                 status: "general_error".to_string(),
                 direct_path: None,
+                message_secret: None,
             },
             whatsapp_rust::MediaRetryResult::NotFound => Self {
                 status: "not_found".to_string(),
                 direct_path: None,
+                message_secret: None,
             },
             whatsapp_rust::MediaRetryResult::DecryptionError => Self {
                 status: "decryption_error".to_string(),
                 direct_path: None,
+                message_secret: None,
             },
         }
     }

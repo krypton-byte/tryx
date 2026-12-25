@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
+use pyo3::{Bound, Py, PyAny, PyResult, Python, pyclass, pymethods};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
 use waproto::whatsapp::Message as WhatsappMessage;
@@ -15,13 +15,6 @@ pub struct CommentsClient {
 }
 
 impl CommentsClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-
     fn parent_key(parent: &EvMessage) -> wa::MessageKey {
         let info = parent.inner_message_info.as_ref();
         let mut key = wa::MessageKey::default();
@@ -40,7 +33,7 @@ impl CommentsClient {
 #[pymethods]
 impl CommentsClient {
     fn send_text<'py>(&self, py: Python<'py>, parent: Py<EvMessage>, text: String) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let parent_ref = parent.bind(py).borrow();
         let chat = parent_ref.inner_message_info.source.chat.clone();
         let parent_key = Self::parent_key(&parent_ref);
@@ -51,12 +44,12 @@ impl CommentsClient {
                 .send_text_raw(chat, parent_key, text.as_str())
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
     fn send_message<'py>(&self, py: Python<'py>, parent: Py<EvMessage>, message: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let parent_ref = parent.bind(py).borrow();
         let chat = parent_ref.inner_message_info.source.chat.clone();
         let parent_key = Self::parent_key(&parent_ref);
@@ -68,7 +61,7 @@ impl CommentsClient {
                 .send_message_raw(chat, parent_key, message_value)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

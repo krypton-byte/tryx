@@ -1,4 +1,4 @@
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvPushNameUpdateData {
     #[pyo3(get)]
     jid: Option<Py<JID>>,
@@ -10,16 +10,16 @@ pub struct EvPushNameUpdateData {
     new_push_name: String,
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvPushNameUpdate {
-    _inner: Box<wacore::types::events::RetiredPushNameUpdate>,
+    _inner: wacore::types::events::RetiredPushNameUpdate,
     data_cache: OnceLock<Py<EvPushNameUpdateData>>,
 }
 
 impl EvPushNameUpdate {
     pub fn new(inner: wacore::types::events::RetiredPushNameUpdate) -> Self {
         Self {
-            _inner: Box::new(inner),
+            _inner: inner,
             data_cache: OnceLock::new(),
         }
     }
@@ -34,20 +34,19 @@ impl From<wacore::types::events::RetiredPushNameUpdate> for EvPushNameUpdate {
 #[pymethods]
 impl EvPushNameUpdate {
     #[getter]
-    fn data(&mut self, py: Python<'_>) -> PyResult<Py<EvPushNameUpdateData>> {
+    fn data(&self, py: Python<'_>) -> PyResult<Py<EvPushNameUpdateData>> {
         if let Some(cached) = self.data_cache.get() {
-            Ok(cached.clone_ref(py))
-        } else {
-            let data = EvPushNameUpdateData {
-                jid: None,
-                message: None,
-                old_push_name: String::new(),
-                new_push_name: String::new(),
-            };
-            let py_data = Py::new(py, data)?;
-            self.data_cache.set(py_data.clone_ref(py)).ok();
-            Ok(py_data)
+            return Ok(cached.clone_ref(py));
         }
+        let data = EvPushNameUpdateData {
+            jid: None,
+            message: None,
+            old_push_name: String::new(),
+            new_push_name: String::new(),
+        };
+        let py_data = Py::new(py, data)?;
+        let _ = self.data_cache.set(py_data.clone_ref(py));
+        Ok(py_data)
     }
 }
 
@@ -343,26 +342,31 @@ impl OfflineSyncData {
 }
 #[pyclass]
 pub struct EvOfflineSyncPreview {
-    inner: Box<wacore::types::events::OfflineSyncPreview>,
+    inner: wacore::types::events::OfflineSyncPreview,
     data_cached: OnceLock<Py<OfflineSyncData>>,
 }
 #[pymethods]
 impl EvOfflineSyncPreview {
     #[getter]
-    fn data(&self, py: Python<'_>) -> Py<OfflineSyncData> {
+    fn data(&self, py: Python<'_>) -> PyResult<Py<OfflineSyncData>> {
         if let Some(data) = self.data_cached.get() {
-            data.clone_ref(py)
-        } else {
-            let new_data = OfflineSyncData::new(self.inner.total, self.inner.app_data_changes, self.inner.messages, self.inner.notifications, self.inner.receipts);
-            let py_data = Py::new(py, new_data).unwrap();
-            self.data_cached.set(py_data.clone_ref(py)).ok();
-            py_data
+            return Ok(data.clone_ref(py));
         }
+        let new_data = OfflineSyncData::new(
+            self.inner.total,
+            self.inner.app_data_changes,
+            self.inner.messages,
+            self.inner.notifications,
+            self.inner.receipts,
+        );
+        let py_data = Py::new(py, new_data)?;
+        let _ = self.data_cached.set(py_data.clone_ref(py));
+        Ok(py_data)
     }
 }
 impl EvOfflineSyncPreview {
     pub fn new(inner: wacore::types::events::OfflineSyncPreview) -> Self {
-        Self { inner: Box::new(inner), data_cached: OnceLock::new() }
+        Self { inner, data_cached: OnceLock::new() }
     }
 }
 impl From<wacore::types::events::OfflineSyncPreview> for EvOfflineSyncPreview {
@@ -370,7 +374,7 @@ impl From<wacore::types::events::OfflineSyncPreview> for EvOfflineSyncPreview {
         EvOfflineSyncPreview::new(event)
     }
 }
-#[pyclass]
+#[pyclass(frozen)]
 pub struct OfflineSyncCompletedData {
     #[pyo3(get)]
     count: i32,
@@ -381,15 +385,15 @@ impl OfflineSyncCompletedData {
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvOfflineSyncCompleted{
-    inner: Box<wacore::types::events::OfflineSyncCompleted>,
+    inner: wacore::types::events::OfflineSyncCompleted,
     data_cached: OnceLock<Py<OfflineSyncCompletedData>>,
 }
 
 impl EvOfflineSyncCompleted {
     pub fn new(inner: wacore::types::events::OfflineSyncCompleted) -> Self {
-        Self { inner: Box::new(inner), data_cached: OnceLock::new() }
+        Self { inner, data_cached: OnceLock::new() }
     }
 }
 impl From<wacore::types::events::OfflineSyncCompleted> for EvOfflineSyncCompleted {
@@ -400,32 +404,31 @@ impl From<wacore::types::events::OfflineSyncCompleted> for EvOfflineSyncComplete
 #[pymethods]
 impl EvOfflineSyncCompleted {
     #[getter]
-    fn data(&self, py: Python<'_>) -> Py<OfflineSyncCompletedData> {
+    fn data(&self, py: Python<'_>) -> PyResult<Py<OfflineSyncCompletedData>> {
         if let Some(data) = self.data_cached.get() {
-            data.clone_ref(py)
-        } else {
-            let new_data = OfflineSyncCompletedData::new(self.inner.count);
-            let py_data = Py::new(py, new_data).unwrap();
-            self.data_cached.set(py_data.clone_ref(py)).ok();
-            py_data
+            return Ok(data.clone_ref(py));
         }
+        let new_data = OfflineSyncCompletedData::new(self.inner.count);
+        let py_data = Py::new(py, new_data)?;
+        let _ = self.data_cached.set(py_data.clone_ref(py));
+        Ok(py_data)
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub enum DeviceListUpdateType {
     Added,
     Removed,
     Updated
 }
-#[pyclass]
+#[pyclass(frozen)]
 pub struct DeviceNotificationInfo {
     #[pyo3(get)]
     device_id: u32,
     #[pyo3(get)]
     key_index: Option<u32>,
 }
-#[pyclass]
+#[pyclass(frozen)]
 pub struct DeviceListUpdateData {
     #[pyo3(get)]
     user: Py<JID>,
@@ -441,14 +444,14 @@ pub struct DeviceListUpdateData {
     contact_hash: Option<String>,
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvDeviceListUpdate {
-    inner: Box<wacore::types::events::DeviceListUpdate>,
+    inner: wacore::types::events::DeviceListUpdate,
     data_cached: OnceLock<Py<DeviceListUpdateData>>,
 }
 impl EvDeviceListUpdate {
     pub fn new(inner: wacore::types::events::DeviceListUpdate) -> Self {
-        Self { inner: Box::new(inner), data_cached: OnceLock::new() }
+        Self { inner, data_cached: OnceLock::new() }
     }
 }
 impl From<wacore::types::events::DeviceListUpdate> for EvDeviceListUpdate {
@@ -459,31 +462,51 @@ impl From<wacore::types::events::DeviceListUpdate> for EvDeviceListUpdate {
 #[pymethods]
 impl EvDeviceListUpdate {
     #[getter]
-    fn data(&self, py: Python<'_>) -> Py<DeviceListUpdateData> {
+    fn data(&self, py: Python<'_>) -> PyResult<Py<DeviceListUpdateData>> {
         if let Some(data) = self.data_cached.get() {
-            data.clone_ref(py)
-        } else {
-            let update_type = match self.inner.update_type {
-                wacore::types::events::DeviceListUpdateType::Add => DeviceListUpdateType::Added,
-                wacore::types::events::DeviceListUpdateType::Remove => DeviceListUpdateType::Removed,
-                wacore::types::events::DeviceListUpdateType::Update => DeviceListUpdateType::Updated,
-            };
-            let devices = self.inner.devices.iter().map(|d| {
-                Py::new(py, DeviceNotificationInfo { device_id: d.device_id, key_index: d.key_index }).unwrap()
-            }).collect();
-            let key_index = self.inner.key_index.clone().map(|k| Py::new(py, KeyIndexInfo::new(k.timestamp, k.signed_bytes)).unwrap());
-            let new_data = DeviceListUpdateData {
-                user: Py::new(py, JID::from(self.inner.user.clone())).unwrap(),
-                lid_user: self.inner.lid_user.clone().map(|u| Py::new(py, JID::from(u)).unwrap()),
-                update_type: Py::new(py, update_type).unwrap(),
-                devices,
-                key_index,
-                contact_hash: self.inner.contact_hash.clone(),
-            };
-            let py_data = Py::new(py, new_data).unwrap();
-            self.data_cached.set(py_data.clone_ref(py)).ok();
-            py_data
+            return Ok(data.clone_ref(py));
         }
+        let update_type = match self.inner.update_type {
+            wacore::types::events::DeviceListUpdateType::Add => DeviceListUpdateType::Added,
+            wacore::types::events::DeviceListUpdateType::Remove => DeviceListUpdateType::Removed,
+            wacore::types::events::DeviceListUpdateType::Update => DeviceListUpdateType::Updated,
+        };
+        let devices = self
+            .inner
+            .devices
+            .iter()
+            .map(|d| {
+                Py::new(
+                    py,
+                    DeviceNotificationInfo {
+                        device_id: d.device_id,
+                        key_index: d.key_index,
+                    },
+                )
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let key_index = self
+            .inner
+            .key_index
+            .clone()
+            .map(|k| Py::new(py, KeyIndexInfo::new(k.timestamp, k.signed_bytes)))
+            .transpose()?;
+        let new_data = DeviceListUpdateData {
+            user: Py::new(py, JID::from(self.inner.user.clone()))?,
+            lid_user: self
+                .inner
+                .lid_user
+                .clone()
+                .map(|u| Py::new(py, JID::from(u)))
+                .transpose()?,
+            update_type: Py::new(py, update_type)?,
+            devices,
+            key_index,
+            contact_hash: self.inner.contact_hash.clone(),
+        };
+        let py_data = Py::new(py, new_data)?;
+        let _ = self.data_cached.set(py_data.clone_ref(py));
+        Ok(py_data)
     }
 }
 #[pyclass]

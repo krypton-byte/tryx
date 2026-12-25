@@ -382,6 +382,20 @@ impl AppSyncStore for FfiBridgeStore {
         self.set_version(name, state).await
     }
 
+    async fn commit_snapshot_with_labels(
+        &self,
+        name: &str,
+        state: HashState,
+        mutation_macs: &[AppStateMutationMAC],
+        _label_commit: Option<wacore::types::labels::LabelCommit<'_>>,
+    ) -> StoreResult<()> {
+        self.clear_mutation_macs(name).await?;
+        if !mutation_macs.is_empty() {
+            self.put_mutation_macs(name, state.version, mutation_macs).await?;
+        }
+        self.set_version(name, state).await
+    }
+
     async fn get_mutation_mac(&self, name: &str, index_mac: &[u8]) -> StoreResult<Option<Vec<u8>>> {
         let args = serde_json::json!({
             "name": name,

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use buffa::Message;
+use waproto::protobuf::{Message, MessageField};
 use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
@@ -21,13 +21,6 @@ pub struct ChatActionsClient {
 }
 
 impl ChatActionsClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-
     fn decode_sync_action_message_range(
         py: Python<'_>,
         message_range: Option<Py<PyAny>>,
@@ -143,7 +136,7 @@ impl ChatActionsClient {
         jid: Py<JID>,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -153,7 +146,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .archive_chat(&jid_value, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -164,7 +157,7 @@ impl ChatActionsClient {
         jid: Py<JID>,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -174,13 +167,13 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unarchive_chat(&jid_value, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
 
     fn pin_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -189,13 +182,13 @@ impl ChatActionsClient {
                 .chat_actions()
                 .pin_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
 
     fn unpin_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -204,13 +197,13 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unpin_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
 
     fn mute_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -219,7 +212,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .mute_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -230,7 +223,7 @@ impl ChatActionsClient {
         jid: Py<JID>,
         mute_end_timestamp_ms: i64,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -239,13 +232,13 @@ impl ChatActionsClient {
                 .chat_actions()
                 .mute_chat_until(&jid_value, mute_end_timestamp_ms)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
 
     fn unmute_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -254,7 +247,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unmute_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -267,7 +260,7 @@ impl ChatActionsClient {
         message_id: String,
         from_me: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant_jid_value = participant_jid
             .as_ref()
@@ -288,7 +281,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .star_message(&target)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -301,7 +294,7 @@ impl ChatActionsClient {
         message_id: String,
         from_me: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant_jid_value = participant_jid
             .as_ref()
@@ -322,7 +315,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unstar_message(&target)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -334,7 +327,7 @@ impl ChatActionsClient {
         read: bool,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -344,7 +337,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .mark_chat_as_read(&jid_value, read, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -356,7 +349,7 @@ impl ChatActionsClient {
         delete_media: bool,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
@@ -366,7 +359,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .delete_chat(&jid_value, delete_media, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -381,7 +374,7 @@ impl ChatActionsClient {
         delete_media: bool,
         message_timestamp: Option<i64>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant_jid_value = participant_jid
             .as_ref()
@@ -402,7 +395,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .delete_message_for_me(&target, delete_media, message_timestamp)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -416,7 +409,7 @@ impl ChatActionsClient {
         delete_media: bool,
         message_range: Option<Py<PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
         let locals = get_current_locals(py)?;
@@ -437,7 +430,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .clear_chat_with_options(&jid_value, opts, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -451,7 +444,7 @@ impl ChatActionsClient {
         first_name: Option<String>,
         save_on_primary_addressbook: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -460,7 +453,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .save_contact(&jid_value, full_name, first_name, save_on_primary_addressbook)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -472,7 +465,7 @@ impl ChatActionsClient {
         original_id: String,
         new_message: Py<PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let message_value: wa::Message = crate::events::proto_cache::decode_py_proto(py, &new_message)?;
         let locals = get_current_locals(py)?;
@@ -487,7 +480,7 @@ impl ChatActionsClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -499,7 +492,7 @@ impl ChatActionsClient {
         message_id: String,
         original_sender: Option<Py<JID>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let revoke_type = original_sender
             .as_ref()
@@ -513,7 +506,7 @@ impl ChatActionsClient {
             client
                 .revoke_message_raw(chat_jid_value, message_id, revoke_type)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -528,7 +521,7 @@ impl ChatActionsClient {
         from_me: bool,
         participant_jid: Option<Py<JID>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
         let participant = participant_jid
             .as_ref()
@@ -539,11 +532,11 @@ impl ChatActionsClient {
         key.from_me = Some(from_me);
         key.participant = participant;
         let mut react = wa::message::ReactionMessage::default();
-        react.key = buffa::MessageField::some(key);
+        react.key = MessageField::some(key);
         react.text = Some(reaction);
         react.sender_timestamp_ms = Some(wacore::time::now_millis());
         let mut reaction_message = wa::Message::default();
-        reaction_message.reaction_message = buffa::MessageField::some(react);
+        reaction_message.reaction_message = MessageField::some(react);
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, String>(py, locals, async move {
@@ -551,7 +544,30 @@ impl ChatActionsClient {
                 .send_message(chat_jid_value, reaction_message)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
+    }
+
+    fn set_keep_chats_archived<'py>(&self, py: Python<'py>, keep: bool) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals(py, locals, async move {
+            client
+                .app_state_settings()
+                .set_keep_chats_archived(keep)
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            Ok(())
+        })
+    }
+
+    fn link_previews_disabled(&self) -> PyResult<Option<bool>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        Ok(client.app_state_settings().link_previews_disabled())
+    }
+
+    fn primary_link_preview_support(&self) -> PyResult<Option<(bool, bool)>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        Ok(client.primary_link_preview_support())
     }
 }

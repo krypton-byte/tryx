@@ -62,7 +62,6 @@ jobs:
                  python/tryx/backend.pyi \
                  python/tryx/exceptions.pyi \
                  python/tryx/__init__.pyi \
-                 python/tryx/tryx.pyi \
                  python/tryx/media.pyi
 
       - name: Validate .pyi stubs with mypy
@@ -75,7 +74,6 @@ jobs:
                python/tryx/backend.pyi \
                python/tryx/exceptions.pyi \
                python/tryx/__init__.pyi \
-               python/tryx/tryx.pyi \
                python/tryx/media.pyi \
                --ignore-missing-imports
 

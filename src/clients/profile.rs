@@ -10,15 +10,6 @@ pub struct ProfileClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl ProfileClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-}
-
 #[pymethods]
 impl ProfileClient {
     fn set_push_name<'py>(&self, py: Python<'py>, name: String) -> PyResult<Bound<'py, PyAny>> {
@@ -28,14 +19,14 @@ impl ProfileClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, String>(py, locals, async move {
             let outcome = client
                 .profile()
                 .set_push_name(name.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(match outcome {
                 whatsapp_rust::PushNameOutcome::Synced => "synced".to_string(),
                 whatsapp_rust::PushNameOutcome::SyncPending { .. } => "sync_pending".to_string(),
@@ -45,14 +36,14 @@ impl ProfileClient {
     }
 
     fn set_status_text<'py>(&self, py: Python<'py>, text: String) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
             client
                 .profile()
                 .set_status_text(text.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -64,7 +55,7 @@ impl ProfileClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let data = image_data.to_vec();
 
@@ -74,12 +65,12 @@ impl ProfileClient {
                 .set_profile_picture(data)
                 .await
                 .map(|result| result.id)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
     fn remove_profile_picture<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, String>(py, locals, async move {
@@ -88,7 +79,7 @@ impl ProfileClient {
                 .remove_profile_picture()
                 .await
                 .map(|result| result.id)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

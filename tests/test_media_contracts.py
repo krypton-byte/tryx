@@ -2,13 +2,15 @@ import asyncio
 
 import pytest
 
+import tryx.media as _media
 from tryx.media import (
     AudioSink,
     AudioSource,
     VideoFrame,
     validate_audio_frame,
 )
-from tryx.media import _PythonPrototypeAudioPlayer as AudioPlayer
+
+AudioPlayer = _media._PythonPrototypeAudioPlayer  # type: ignore[attr-defined]
 
 
 async def _frames(*frames: bytes):

@@ -14,15 +14,6 @@ pub struct StatusClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl StatusClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-}
-
 #[pymethods]
 impl StatusClient {
     #[pyo3(signature = (text, background_argb, font, recipients, options=None))]
@@ -41,7 +32,7 @@ impl StatusClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let recipient_values = recipients
             .iter()
@@ -53,7 +44,7 @@ impl StatusClient {
             .unwrap_or_default();
         // The upstream API switched `font` from a raw `i32` to the `FontType`
         // enum; map the Python-supplied int, falling back to the default font.
-        let font_value = <waproto::whatsapp::message::extended_text_message::FontType as buffa::Enumeration>::from_i32(font)
+        let font_value = <waproto::whatsapp::message::extended_text_message::FontType as waproto::protobuf::Enumeration>::from_i32(font)
             .unwrap_or_default();
 
         future_into_py_with_locals::<_, String>(py, locals, async move {
@@ -68,7 +59,7 @@ impl StatusClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -91,7 +82,7 @@ impl StatusClient {
         let upload_ref = upload.bind(py).borrow();
         let upload_value = upload_ref.inner.clone();
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let thumbnail_value = thumbnail.to_vec();
         let recipient_values = recipients
@@ -115,7 +106,7 @@ impl StatusClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -139,7 +130,7 @@ impl StatusClient {
         let upload_ref = upload.bind(py).borrow();
         let upload_value = upload_ref.inner.clone();
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let thumbnail_value = thumbnail.to_vec();
         let recipient_values = recipients
@@ -164,7 +155,7 @@ impl StatusClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -184,7 +175,7 @@ impl StatusClient {
 
         let message_value: WhatsappMessage = crate::events::proto_cache::decode_py_proto(py, &message)?;
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let recipient_values = recipients
             .iter()
@@ -201,7 +192,7 @@ impl StatusClient {
                 .send_raw(message_value, recipient_values.as_slice(), options_value)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -219,7 +210,7 @@ impl StatusClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let recipient_values = recipients
             .iter()
@@ -238,7 +229,7 @@ impl StatusClient {
                 .revoke(msg_id, recipient_values.as_slice(), options_value)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 

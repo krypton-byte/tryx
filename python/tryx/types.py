@@ -25,6 +25,7 @@ from ._tryx import types as _types  # type: ignore
 
 DeviceSentMeta = _types.DeviceSentMeta  # type: ignore[attr-defined]
 JID = _types.JID  # type: ignore[attr-defined]
+LidPnEntry = _types.LidPnEntry  # type: ignore[attr-defined]
 MediaReuploadResult = _types.MediaReuploadResult  # type: ignore[attr-defined]
 MessageInfo = _types.MessageInfo  # type: ignore[attr-defined]
 MessageSource = _types.MessageSource  # type: ignore[attr-defined]
@@ -37,6 +38,7 @@ UploadResponse = _types.UploadResponse  # type: ignore[attr-defined]
 __all__ = [
     "DeviceSentMeta",
     "JID",
+    "LidPnEntry",
     "MediaReuploadResult",
     "MessageInfo",
     "MessageSource",

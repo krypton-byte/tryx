@@ -22,15 +22,6 @@ pub struct CommunityClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl CommunityClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-}
-
 #[pymethods]
 impl CommunityClient {
     #[staticmethod]
@@ -43,7 +34,7 @@ impl CommunityClient {
         py: Python<'py>,
         options: Py<CreateCommunityOptions>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let options_value = options
             .bind(py)
@@ -56,7 +47,7 @@ impl CommunityClient {
                 .community()
                 .create(options_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = CreateCommunityResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -69,7 +60,7 @@ impl CommunityClient {
         py: Python<'py>,
         community_jid: Py<JID>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -78,7 +69,7 @@ impl CommunityClient {
                 .community()
                 .deactivate(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -95,7 +86,7 @@ impl CommunityClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
         let subgroup_jid_values = subgroup_jids
@@ -108,7 +99,7 @@ impl CommunityClient {
                 .community()
                 .link_subgroups(&community_jid_value, subgroup_jid_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = LinkSubgroupsResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -129,7 +120,7 @@ impl CommunityClient {
             ));
         }
 
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
         let subgroup_jid_values = subgroup_jids
@@ -146,7 +137,7 @@ impl CommunityClient {
                     remove_orphan_members,
                 )
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = UnlinkSubgroupsResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -159,7 +150,7 @@ impl CommunityClient {
         py: Python<'py>,
         community_jid: Py<JID>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -168,7 +159,7 @@ impl CommunityClient {
                 .community()
                 .get_subgroups(&community_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -186,7 +177,7 @@ impl CommunityClient {
         py: Python<'py>,
         community_jid: Py<JID>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -195,7 +186,7 @@ impl CommunityClient {
                 .community()
                 .get_subgroup_participant_counts(&community_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -211,7 +202,7 @@ impl CommunityClient {
         community_jid: Py<JID>,
         subgroup_jid: Py<JID>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
         let subgroup_jid_value = subgroup_jid.bind(py).borrow().as_whatsapp_jid();
@@ -221,7 +212,7 @@ impl CommunityClient {
                 .community()
                 .query_linked_group(&community_jid_value, &subgroup_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = GroupMetadata::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -235,7 +226,7 @@ impl CommunityClient {
         community_jid: Py<JID>,
         subgroup_jid: Py<JID>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
         let subgroup_jid_value = subgroup_jid.bind(py).borrow().as_whatsapp_jid();
@@ -245,7 +236,7 @@ impl CommunityClient {
                 .community()
                 .join_subgroup(&community_jid_value, &subgroup_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = GroupMetadata::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -258,7 +249,7 @@ impl CommunityClient {
         py: Python<'py>,
         community_jid: Py<JID>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
 
@@ -267,7 +258,7 @@ impl CommunityClient {
                 .community()
                 .get_linked_groups_participants(&community_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()

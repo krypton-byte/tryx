@@ -5,8 +5,14 @@ use self::voip::{AudioPlayer, VideoPlayer};
 
 use self::clients::tryx_client::TryxClient;
 use self::clients::voip::{CallHandle, IncomingCallEvent, VoipClient};
+use self::clients::scheduled::{ScheduledClient, ScheduledSendResult};
+use self::clients::chat_themes::ChatThemesClient;
+use self::clients::assignments::{AssignmentsClient, BusinessAgentInfo};
 use self::clients::tryx::Tryx;
 use self::clients::advanced::AdvancedClient;
+use self::clients::bots::BotsClient;
+use self::clients::quick_replies::QuickRepliesClient;
+use self::clients::business::BusinessClient;
 use self::clients::chat_actions::ChatActionsClient;
 use self::clients::chatstate::ChatstateClient;
 use self::clients::comments::CommentsClient;
@@ -14,6 +20,8 @@ use self::clients::community::CommunityClient;
 use self::clients::contacts::ContactClient;
 use self::clients::events::{EventResponse, EventsClient};
 use self::clients::labels::LabelsClient;
+use self::clients::mex::MexClient;
+use self::clients::settings::{AppStateResyncReport, SettingsClient};
 use self::clients::blocking::BlockingClient;
 use self::clients::groups::GroupsClient;
 use self::clients::newsletter::NewsletterClient;
@@ -93,17 +101,87 @@ use self::events::types::{
     EvUndecryptableMessage,
     EvUserAboutUpdate,
     EvIdentityChange,
+    IdentityChangeData,
     EvLockChatUpdate,
+    LockChatUpdateData,
     EvFavoritesUpdate,
+    FavoritesUpdateData,
     EvStatusPrivacyUpdate,
+    StatusPrivacyUpdateData,
     EvUnarchiveChatsSettingUpdate,
+    UnarchiveChatsSettingUpdateData,
     EvDisableLinkPreviewsUpdate,
+    DisableLinkPreviewsUpdateData,
     EvContactRemoved,
+    ContactRemovedData,
     EvOfflineSyncInterrupted,
+    OfflineSyncInterruptedData,
     EvClientExpirationChanged,
+    ClientExpirationChangedData,
     EvServerAck,
+    ServerAckData,
     EvAppStateSyncFailed,
+    AppStateSyncFailedData,
     EvMexNotification,
+    MexNotificationData,
+    EvFavoriteStickerUpdate,
+    FavoriteStickerUpdateData,
+    EvRemoveRecentStickerUpdate,
+    RemoveRecentStickerUpdateData,
+    EvCallLogSync,
+    CallLogSyncData,
+    EvReachoutTimelockUpdate,
+    ReachoutTimelockUpdateData,
+    EvMissedCall,
+    MissedCallData,
+    EvCallEndedElsewhere,
+    CallEndedElsewhereData,
+    EvCallLogHistory,
+    CallLogHistoryData,
+    EvPairingCodeRefresh,
+    PairingCodeRefreshData,
+    EvPairingCodeError,
+    PairingCodeErrorData,
+    EvPairingQrCodesExhausted,
+    PairingQrCodesExhaustedData,
+    EvQuickReplyUpdate,
+    QuickReplyUpdateData,
+    EvLabelEditUpdate,
+    LabelEditUpdateData,
+    EvLabelAssociationUpdate,
+    LabelAssociationUpdateData,
+    EvMessageLabelAssociationUpdate,
+    MessageLabelAssociationUpdateData,
+    EvClearChatUpdate,
+    ClearChatUpdateData,
+    EvUserStatusMuteUpdate,
+    UserStatusMuteUpdateData,
+    EvDirtyState,
+    DirtyStateData,
+    EvCompanionCodeRequest,
+    CompanionCodeRequestData,
+    EvFullHistorySyncOnDemandResponse,
+    FullHistorySyncOnDemandResponseData,
+    EvScheduledMessageRevealed,
+    ScheduledMessageRevealedData,
+    EvScheduledMessagePosted,
+    ScheduledMessagePostedData,
+    EvChatThemeUpdate,
+    ChatThemeUpdateData,
+    EvNoteEditUpdate,
+    NoteEditUpdateData,
+    EvDeviceAgentUpdate,
+    DeviceAgentUpdateData,
+    EvChatAssignmentUpdate,
+    ChatAssignmentUpdateData,
+    EvUsernameSet,
+    UsernameSetData,
+    EvUsernameDelete,
+    UsernameDeleteData,
+    EvOwnUsernameUpdate,
+    OwnUsernameUpdateData,
+    EvLabelSublistUpdate,
+    LabelSublistUpdateData,
     GroupUpdateData,
     GroupNotificationAction,
     GroupParticipant as EventGroupParticipant,
@@ -127,8 +205,8 @@ use self::events::types::{
     EvPushNameUpdateData,
 };
 use self::backend::{BackendBase, SqliteStore, StoredDeviceSummary, store_types::*};
-use self::exceptions::{EventDispatchError, FailedBuildClient, FailedToDecodeProto, PyPayloadBuildError, UnsupportedBackend, UnsupportedEventType};
-use self::types::{DeviceSentMeta, JID, MediaReuploadResult, MessageInfo, MessageSource, MsgBotInfo, MsgMetaInfo, ProfilePicture, SendResult, UploadResponse};
+use self::exceptions::{EventDispatchError, FailedBuildClient, FailedToDecodeProto, HttpStatusError, PyPayloadBuildError, ServerRejectionError, TransportUnavailableError, UnsupportedBackend, UnsupportedEventType};
+use self::types::{DeviceSentMeta, JID, LidPnEntry, MediaReuploadResult, MessageInfo, MessageSource, MsgBotInfo, MsgMetaInfo, ProfilePicture, SendResult, UploadResponse};
 use self::wacore::download::MediaType;
 use self::wacore::node::{Attrs, Node, NodeContent, NodeValue};
 use self::wacore::stanza::{BusinessSubscription, KeyIndexInfo};
@@ -193,6 +271,12 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     client_module.add_class::<VoipClient>()?;
     client_module.add_class::<CallHandle>()?;
     client_module.add_class::<IncomingCallEvent>()?;
+    client_module.add_class::<ScheduledClient>()?;
+    client_module.add_class::<ScheduledSendResult>()?;
+    client_module.add_class::<ChatThemesClient>()?;
+    client_module.add_class::<AssignmentsClient>()?;
+    client_module.add_class::<BusinessAgentInfo>()?;
+    client_module.add_class::<QuickRepliesClient>()?;
     client_module.add_class::<ContactClient>()?;
     client_module.add_class::<ChatActionsClient>()?;
     client_module.add_class::<CommunityClient>()?;
@@ -209,6 +293,11 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     client_module.add_class::<LabelsClient>()?;
     client_module.add_class::<CommentsClient>()?;
     client_module.add_class::<EventsClient>()?;
+    client_module.add_class::<SettingsClient>()?;
+    client_module.add_class::<AppStateResyncReport>()?;
+    client_module.add_class::<MexClient>()?;
+    client_module.add_class::<BotsClient>()?;
+    client_module.add_class::<BusinessClient>()?;
     client_module.add_class::<EventResponse>()?;
     client_module.add_class::<ContactInfo>()?;
     client_module.add_class::<IsOnWhatsAppResult>()?;
@@ -342,17 +431,87 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     events_module.add_class::<EvDeleteChatUpdate>()?;
     events_module.add_class::<EvContactUpdate>()?;
     events_module.add_class::<EvIdentityChange>()?;
+    events_module.add_class::<IdentityChangeData>()?;
     events_module.add_class::<EvLockChatUpdate>()?;
+    events_module.add_class::<LockChatUpdateData>()?;
     events_module.add_class::<EvFavoritesUpdate>()?;
+    events_module.add_class::<FavoritesUpdateData>()?;
     events_module.add_class::<EvStatusPrivacyUpdate>()?;
+    events_module.add_class::<StatusPrivacyUpdateData>()?;
     events_module.add_class::<EvUnarchiveChatsSettingUpdate>()?;
+    events_module.add_class::<UnarchiveChatsSettingUpdateData>()?;
     events_module.add_class::<EvDisableLinkPreviewsUpdate>()?;
+    events_module.add_class::<DisableLinkPreviewsUpdateData>()?;
     events_module.add_class::<EvContactRemoved>()?;
+    events_module.add_class::<ContactRemovedData>()?;
     events_module.add_class::<EvOfflineSyncInterrupted>()?;
+    events_module.add_class::<OfflineSyncInterruptedData>()?;
     events_module.add_class::<EvClientExpirationChanged>()?;
+    events_module.add_class::<ClientExpirationChangedData>()?;
     events_module.add_class::<EvServerAck>()?;
+    events_module.add_class::<ServerAckData>()?;
     events_module.add_class::<EvAppStateSyncFailed>()?;
+    events_module.add_class::<AppStateSyncFailedData>()?;
     events_module.add_class::<EvMexNotification>()?;
+    events_module.add_class::<MexNotificationData>()?;
+    events_module.add_class::<EvFavoriteStickerUpdate>()?;
+    events_module.add_class::<FavoriteStickerUpdateData>()?;
+    events_module.add_class::<EvRemoveRecentStickerUpdate>()?;
+    events_module.add_class::<RemoveRecentStickerUpdateData>()?;
+    events_module.add_class::<EvCallLogSync>()?;
+    events_module.add_class::<CallLogSyncData>()?;
+    events_module.add_class::<EvReachoutTimelockUpdate>()?;
+    events_module.add_class::<ReachoutTimelockUpdateData>()?;
+    events_module.add_class::<EvMissedCall>()?;
+    events_module.add_class::<MissedCallData>()?;
+    events_module.add_class::<EvCallEndedElsewhere>()?;
+    events_module.add_class::<CallEndedElsewhereData>()?;
+    events_module.add_class::<EvCallLogHistory>()?;
+    events_module.add_class::<CallLogHistoryData>()?;
+    events_module.add_class::<EvPairingCodeRefresh>()?;
+    events_module.add_class::<PairingCodeRefreshData>()?;
+    events_module.add_class::<EvPairingCodeError>()?;
+    events_module.add_class::<PairingCodeErrorData>()?;
+    events_module.add_class::<EvPairingQrCodesExhausted>()?;
+    events_module.add_class::<PairingQrCodesExhaustedData>()?;
+    events_module.add_class::<EvQuickReplyUpdate>()?;
+    events_module.add_class::<QuickReplyUpdateData>()?;
+    events_module.add_class::<EvLabelEditUpdate>()?;
+    events_module.add_class::<LabelEditUpdateData>()?;
+    events_module.add_class::<EvLabelAssociationUpdate>()?;
+    events_module.add_class::<LabelAssociationUpdateData>()?;
+    events_module.add_class::<EvMessageLabelAssociationUpdate>()?;
+    events_module.add_class::<MessageLabelAssociationUpdateData>()?;
+    events_module.add_class::<EvClearChatUpdate>()?;
+    events_module.add_class::<ClearChatUpdateData>()?;
+    events_module.add_class::<EvUserStatusMuteUpdate>()?;
+    events_module.add_class::<UserStatusMuteUpdateData>()?;
+    events_module.add_class::<EvDirtyState>()?;
+    events_module.add_class::<DirtyStateData>()?;
+    events_module.add_class::<EvCompanionCodeRequest>()?;
+    events_module.add_class::<CompanionCodeRequestData>()?;
+    events_module.add_class::<EvFullHistorySyncOnDemandResponse>()?;
+    events_module.add_class::<FullHistorySyncOnDemandResponseData>()?;
+    events_module.add_class::<EvScheduledMessageRevealed>()?;
+    events_module.add_class::<ScheduledMessageRevealedData>()?;
+    events_module.add_class::<EvScheduledMessagePosted>()?;
+    events_module.add_class::<ScheduledMessagePostedData>()?;
+    events_module.add_class::<EvChatThemeUpdate>()?;
+    events_module.add_class::<ChatThemeUpdateData>()?;
+    events_module.add_class::<EvNoteEditUpdate>()?;
+    events_module.add_class::<NoteEditUpdateData>()?;
+    events_module.add_class::<EvDeviceAgentUpdate>()?;
+    events_module.add_class::<DeviceAgentUpdateData>()?;
+    events_module.add_class::<EvChatAssignmentUpdate>()?;
+    events_module.add_class::<ChatAssignmentUpdateData>()?;
+    events_module.add_class::<EvUsernameSet>()?;
+    events_module.add_class::<UsernameSetData>()?;
+    events_module.add_class::<EvUsernameDelete>()?;
+    events_module.add_class::<UsernameDeleteData>()?;
+    events_module.add_class::<EvOwnUsernameUpdate>()?;
+    events_module.add_class::<OwnUsernameUpdateData>()?;
+    events_module.add_class::<EvLabelSublistUpdate>()?;
+    events_module.add_class::<LabelSublistUpdateData>()?;
     _py.add_submodule(&events_module)?;
 
     let backend_module = PyModule::new(_py.py(), "backend")?;
@@ -376,6 +535,9 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     exceptions_module.add("PyPayloadBuildError", _py.py().get_type::<PyPayloadBuildError>())?;
     exceptions_module.add("UnsupportedBackend", _py.py().get_type::<UnsupportedBackend>())?;
     exceptions_module.add("UnsupportedEventType", _py.py().get_type::<UnsupportedEventType>())?;
+    exceptions_module.add("ServerRejectionError", _py.py().get_type::<ServerRejectionError>())?;
+    exceptions_module.add("TransportUnavailableError", _py.py().get_type::<TransportUnavailableError>())?;
+    exceptions_module.add("HttpStatusError", _py.py().get_type::<HttpStatusError>())?;
     _py.add_submodule(&exceptions_module)?;
 
     let types_module = PyModule::new(_py.py(), "types")?;
@@ -389,6 +551,7 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     types_module.add_class::<ProfilePicture>()?;
     types_module.add_class::<SendResult>()?;
     types_module.add_class::<MediaReuploadResult>()?;
+    types_module.add_class::<LidPnEntry>()?;
     _py.add_submodule(&types_module)?;
     let wacore_module = PyModule::new(_py.py(), "wacore")?;
     wacore_module.add_class::<NodeValue>()?;

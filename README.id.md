@@ -106,8 +106,16 @@ Objek runtime `TryxClient` dibagi menjadi beberapa namespace agar API lebih rapi
 | `labels` | Manajemen label untuk chat dan pesan. |
 | `comments` | Helper protokol terkait komentar. |
 | `events` | Helper response dan operasi berbasis event. |
-| `advanced` | Wait lifecycle, diagnostik, dan akses protokol tingkat lanjut. |
+| `advanced` | Wait lifecycle, diagnostik, sinkronisasi riwayat PDO, dan akses protokol tingkat lanjut. |
 | `voip` | Manajemen panggilan audio dan video. |
+| `scheduled` | Pesan terjadwal (`schedule_text`, `schedule_message`, `unschedule`). |
+| `chat_themes` | Tema chat bersama dan wallpaper kustom. |
+| `assignments` | Penugasan chat agen bisnis dan pembacaan direktori offline. |
+| `quick_replies` | Quick reply bisnis yang disinkronkan lewat app-state. |
+| `business` | Katalog, koleksi, pesanan, dan manajemen profil bisnis. |
+| `bots` | Direktori AI bot dan profil Muse/Hatch. |
+| `mex` | Query MEX (GraphQL) dan manajemen username. |
+| `settings` | Resinkronisasi app-state dan helper pengaturan client. |
 
 ## Storage Backend
 

@@ -18,6 +18,15 @@ class UnsupportedBackend(Exception):
 class UnsupportedEventType(Exception):
     """Raised when registering or dispatching an unknown event class."""
 
+class ServerRejectionError(RuntimeError):
+    """Raised when the WhatsApp server rejects a request."""
+
+class TransportUnavailableError(RuntimeError):
+    """Raised when the transport is offline or unavailable."""
+
+class HttpStatusError(RuntimeError):
+    """Raised when an HTTP/CDN request fails with a non-success status."""
+
 # Backward-compatible aliases.
 class BuildBotError(FailedBuildClient):
     """Backward-compatible alias of FailedBuildClient."""

@@ -1,6 +1,6 @@
 import asyncio
 
-import redis.asyncio as redis
+import redis.asyncio as redis  # type: ignore[import-not-found]
 
 from tryx.backend import StoreBase
 

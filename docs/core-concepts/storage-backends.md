@@ -166,12 +166,14 @@ class RedisStore(StoreBase):
 app = Tryx(RedisStore())
 ```
 
-### Type Checking
+### Type Checking & `StoreCaps` Bitmask
 
 `StoreBase` is an `ABC` with `@abstractmethod` on every required method. If you miss any method:
 
 - **Mypy/Pyright** will report an error at class definition
 - **Runtime** will raise `TypeError: Can't instantiate abstract class`
+
+Optional newer trait methods (such as `delete_version` and `commit_snapshot_with_labels`) are probed **once** via a `StoreCaps` bitmask when `Tryx(store)` is initialized, so existing `StoreBase` subclasses incur zero extra GIL calls. Meanwhile, `SqliteStore` runs native Rust PQXDH (Kyber-1024), labels, and business directory persistence automatically.
 
 ```python
 class IncompleteStore(StoreBase):

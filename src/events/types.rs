@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::sync::OnceLock;
 
-use buffa::Message as ProstMessage;
-use pyo3::{Py, PyAny, PyResult, Python, pyclass, pymethods};
+use waproto::protobuf::Message as ProstMessage;
+use pyo3::{Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
 use pyo3::types::{PyDateTime};
 use wacore::types::events::QrScannedWithoutMultidevice;
 use whatsapp_rust::{Jid, types::events::{ConnectFailureReason, LoggedOut as WhatsAppLoggedOut }};
@@ -42,7 +42,7 @@ impl EvLoggedOut {
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct PairSuccessData {
     #[pyo3(get)]
     id: Py<JID>,
@@ -53,15 +53,15 @@ pub struct PairSuccessData {
     #[pyo3(get)]
     platform: String,
 }
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvPairSuccess {
-    inner: Box<wacore::types::events::PairSuccess>,
+    inner: wacore::types::events::PairSuccess,
     data_cached: OnceLock<Py<PairSuccessData>>,
 }
 impl EvPairSuccess {
     pub fn new(inner: wacore::types::events::PairSuccess) -> Self {
         Self {
-            inner: Box::new(inner),
+            inner,
             data_cached: OnceLock::new(),
         }
     }
@@ -69,15 +69,19 @@ impl EvPairSuccess {
 #[pymethods]
 impl EvPairSuccess {
     #[getter]
-    fn data(&self, py: Python<'_>) -> Py<PairSuccessData> {
+    fn data(&self, py: Python<'_>) -> PyResult<Py<PairSuccessData>> {
         if let Some(data) = self.data_cached.get() {
-            data.clone_ref(py)
-        } else {
-            let new_data = PairSuccessData { id: Py::new(py, JID::from(self.inner.id.clone())).unwrap(), lid: Py::new(py, JID::from(self.inner.lid.clone())).unwrap(), business_name: self.inner.business_name.clone(), platform: self.inner.platform.clone() };
-            let py_data = Py::new(py, new_data).unwrap();
-            self.data_cached.set(py_data.clone_ref(py)).ok();
-            py_data
+            return Ok(data.clone_ref(py));
         }
+        let new_data = PairSuccessData {
+            id: Py::new(py, JID::from(self.inner.id.clone()))?,
+            lid: Py::new(py, JID::from(self.inner.lid.clone()))?,
+            business_name: self.inner.business_name.clone(),
+            platform: self.inner.platform.clone(),
+        };
+        let py_data = Py::new(py, new_data)?;
+        let _ = self.data_cached.set(py_data.clone_ref(py));
+        Ok(py_data)
     }
 }
 impl From<wacore::types::events::PairSuccess> for EvPairSuccess {
@@ -144,7 +148,7 @@ impl From<QrScannedWithoutMultidevice> for EvQrScannedWithoutMultidevice {
 #[pyclass]
 pub struct EvClientOutDated;
 
-#[pyclass]
+#[pyclass(frozen)]
 pub enum ReceiptType {
     Delivered,
     Sender,
@@ -161,27 +165,75 @@ pub enum ReceiptType {
     Other
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvReceipt {
-    inner: Box<wacore::types::message::MessageSource>,
-    source: Option<pyo3::Py<MessageSource>>,
-    #[pyo3(get)]
-    message_ids: Vec<String>,
-    #[pyo3(get)]
-    timestamp: Py<PyDateTime>,
-    #[pyo3(get)]
-    receipt_type: Py<ReceiptType>,
+    inner: wacore::types::events::Receipt,
+    source_cache: OnceLock<Py<MessageSource>>,
+    message_ids_cache: OnceLock<Py<pyo3::types::PyList>>,
+    timestamp_cache: OnceLock<Py<PyDateTime>>,
+    receipt_type_cache: OnceLock<Py<ReceiptType>>,
 }
 
 impl EvReceipt {
-    pub fn new(
-        py: Python<'_>,
-        inner: wacore::types::message::MessageSource,
-        message_ids: Vec<String>,
-        timestamp: whatsapp_rust::Timestamp,
-        r#type: wacore::types::presence::ReceiptType,
-    ) -> PyResult<Py<Self>> {
-        let receipt_type = match r#type {
+    #[inline]
+    pub fn new(inner: wacore::types::events::Receipt) -> Self {
+        Self {
+            inner,
+            source_cache: OnceLock::new(),
+            message_ids_cache: OnceLock::new(),
+            timestamp_cache: OnceLock::new(),
+            receipt_type_cache: OnceLock::new(),
+        }
+    }
+}
+
+impl From<wacore::types::events::Receipt> for EvReceipt {
+    #[inline]
+    fn from(event: wacore::types::events::Receipt) -> Self {
+        Self::new(event)
+    }
+}
+
+#[pymethods]
+impl EvReceipt {
+    #[getter]
+    fn source(&self, py: Python<'_>) -> PyResult<Option<pyo3::Py<MessageSource>>> {
+        if let Some(src) = self.source_cache.get() {
+            return Ok(Some(src.clone_ref(py)));
+        }
+        let src = MessageSource::from(self.inner.source.clone());
+        let py_src = Py::new(py, src)?;
+        let _ = self.source_cache.set(py_src.clone_ref(py));
+        Ok(Some(py_src))
+    }
+
+    #[getter]
+    fn message_ids(&self, py: Python<'_>) -> PyResult<Py<pyo3::types::PyList>> {
+        if let Some(ids) = self.message_ids_cache.get() {
+            return Ok(ids.clone_ref(py));
+        }
+        let list = pyo3::types::PyList::new(py, self.inner.message_ids.iter().map(|id| id.as_str()))?
+            .unbind();
+        let _ = self.message_ids_cache.set(list.clone_ref(py));
+        Ok(list)
+    }
+
+    #[getter]
+    fn timestamp(&self, py: Python<'_>) -> PyResult<Py<PyDateTime>> {
+        if let Some(ts) = self.timestamp_cache.get() {
+            return Ok(ts.clone_ref(py));
+        }
+        let ts = timestamp_to_py_datetime(py, self.inner.timestamp)?;
+        let _ = self.timestamp_cache.set(ts.clone_ref(py));
+        Ok(ts)
+    }
+
+    #[getter]
+    fn receipt_type(&self, py: Python<'_>) -> PyResult<Py<ReceiptType>> {
+        if let Some(rt) = self.receipt_type_cache.get() {
+            return Ok(rt.clone_ref(py));
+        }
+        let receipt_type = match &self.inner.r#type {
             wacore::types::presence::ReceiptType::Delivered => ReceiptType::Delivered,
             wacore::types::presence::ReceiptType::Sender => ReceiptType::Sender,
             wacore::types::presence::ReceiptType::Retry => ReceiptType::Retry,
@@ -197,32 +249,9 @@ impl EvReceipt {
             wacore::types::presence::ReceiptType::Other(_) => ReceiptType::Other,
             _ => ReceiptType::Other,
         };
-        pyo3::Py::new(
-            py,
-            Self {
-                inner: Box::new(inner),
-                source: None,
-                message_ids,
-                timestamp: timestamp_to_py_datetime(py, timestamp)?,
-                receipt_type: Py::new(py, receipt_type)?,
-            },
-        )
-    }
-}
-
-#[pymethods]
-impl EvReceipt {
-    #[getter]
-    fn source(&mut self, py: Python<'_>) -> Option<pyo3::Py<MessageSource>> {
-        match &self.source {
-            Some(src) => Some(src.clone_ref(py)),
-            None => {
-                let src = MessageSource::from((*self.inner).clone());
-                let py_src = Py::new(py, src).unwrap();
-                self.source = Some(py_src.clone_ref(py));
-                Some(py_src)
-            }
-        }
+        let py_rt = Py::new(py, receipt_type)?;
+        let _ = self.receipt_type_cache.set(py_rt.clone_ref(py));
+        Ok(py_rt)
     }
 }
 
@@ -241,10 +270,10 @@ pub enum DecryptFailMode {
 }
 
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvUndecryptableMessage {
-    info_inner: Box<wacore::types::message::MessageInfo>,
-    info: Option<pyo3::Py<MessageInfo>>,
+    info_inner: wacore::types::message::MessageInfo,
+    info: OnceLock<pyo3::Py<MessageInfo>>,
     #[pyo3(get)]
     is_unavailable: bool,
     #[pyo3(get)]
@@ -273,8 +302,8 @@ impl EvUndecryptableMessage {
         };
 
         Ok(Self {
-            info_inner: Box::new(info_inner),
-            info: None,
+            info_inner,
+            info: OnceLock::new(),
             is_unavailable,
             unavailable_type: Py::new(py, py_unavailable_type)?,
             decrypt_fail_mode: Py::new(py, py_decrypt_fail_mode)?,
@@ -285,20 +314,18 @@ impl EvUndecryptableMessage {
 #[pymethods]
 impl EvUndecryptableMessage {
     #[getter]
-    fn info(&mut self, py: Python<'_>) -> Option<pyo3::Py<MessageInfo>> {
-        match &self.info {
-            Some(info) => Some(info.clone_ref(py)),
-            None => {
-                let info = MessageInfo::from((*self.info_inner).clone());
-                let py_info = Py::new(py, info).unwrap();
-                self.info = Some(py_info.clone_ref(py));
-                Some(py_info)
-            }
+    fn info(&self, py: Python<'_>) -> PyResult<Option<pyo3::Py<MessageInfo>>> {
+        if let Some(info) = self.info.get() {
+            return Ok(Some(info.clone_ref(py)));
         }
+        let info = MessageInfo::from(self.info_inner.clone());
+        let py_info = Py::new(py, info)?;
+        let _ = self.info.set(py_info.clone_ref(py));
+        Ok(Some(py_info))
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvNotification{
     inner: wacore_binary::node::Node,
     node_cache: OnceLock<Py<Node>>,
@@ -361,9 +388,9 @@ impl ChatPresenceMedia {
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvChatPresence {
-    source: Box<wacore::types::message::MessageSource>,
+    source: wacore::types::message::MessageSource,
     source_cache: OnceLock<pyo3::Py<MessageSource>>,
     state: ChatPresence,
     media: ChatPresenceMedia
@@ -377,7 +404,7 @@ impl EvChatPresence {
             wacore::types::presence::ChatActivity::Idle | _ => (ChatPresence::Paused, ChatPresenceMedia::Text),
         };
         Self {
-            source: Box::new(source),
+            source,
             source_cache: OnceLock::new(),
             state,
             media,
@@ -394,14 +421,13 @@ impl From<wacore::types::events::ChatPresenceUpdate> for EvChatPresence {
 #[pymethods]
 impl EvChatPresence {
     #[getter]
-    fn source(&self, py: Python<'_>) -> Py<MessageSource> {
+    fn source(&self, py: Python<'_>) -> PyResult<Py<MessageSource>> {
         if let Some(cached) = self.source_cache.get() {
-            cached.clone_ref(py)
-        } else {
-            let py_source = Py::new(py, MessageSource::from((*self.source).clone())).unwrap();
-            self.source_cache.set(py_source.clone_ref(py)).ok();
-            py_source
+            return Ok(cached.clone_ref(py));
         }
+        let py_source = Py::new(py, MessageSource::from(self.source.clone()))?;
+        let _ = self.source_cache.set(py_source.clone_ref(py));
+        Ok(py_source)
     }
 
     #[getter]
@@ -453,7 +479,7 @@ impl EvPresence {
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct PictureUpdateData {
     #[pyo3(get)]
     jid: Py<JID>,
@@ -466,7 +492,7 @@ pub struct PictureUpdateData {
     #[pyo3(get)]
     picture_id: Option<String>,
 }
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvPictureUpdate{
     inner: wacore::types::events::PictureUpdate,
     data_cached: OnceLock<Py<PictureUpdateData>>,
@@ -485,25 +511,29 @@ impl From<wacore::types::events::PictureUpdate> for EvPictureUpdate {
 #[pymethods]
 impl EvPictureUpdate {
     #[getter]
-    fn data(&self, py: Python<'_>) -> Py<PictureUpdateData> {
+    fn data(&self, py: Python<'_>) -> PyResult<Py<PictureUpdateData>> {
         if let Some(data) = self.data_cached.get() {
-            data.clone_ref(py)
-        } else {
-            let new_data = PictureUpdateData {
-                jid: Py::new(py, JID::from(self.inner.jid.clone())).unwrap(),
-                author: self.inner.author.clone().map(|a| Py::new(py, JID::from(a)).unwrap()),
-                timestamp: Some(timestamp_to_py_datetime(py, self.inner.timestamp).unwrap()),
-                removed: self.inner.removed,
-                picture_id: self.inner.picture_id.clone(),
-            };
-            let py_data = Py::new(py, new_data).unwrap();
-            self.data_cached.set(py_data.clone_ref(py)).ok();
-            py_data
+            return Ok(data.clone_ref(py));
         }
+        let new_data = PictureUpdateData {
+            jid: Py::new(py, JID::from(self.inner.jid.clone()))?,
+            author: self
+                .inner
+                .author
+                .clone()
+                .map(|a| Py::new(py, JID::from(a)))
+                .transpose()?,
+            timestamp: Some(timestamp_to_py_datetime(py, self.inner.timestamp)?),
+            removed: self.inner.removed,
+            picture_id: self.inner.picture_id.clone(),
+        };
+        let py_data = Py::new(py, new_data)?;
+        let _ = self.data_cached.set(py_data.clone_ref(py));
+        Ok(py_data)
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct UserAboutUpdateData {
     #[pyo3(get)]
     jid: Py<JID>,
@@ -513,7 +543,7 @@ pub struct UserAboutUpdateData {
     timestamp: Option<Py<PyDateTime>>,
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvUserAboutUpdate{
     inner: wacore::types::events::UserAboutUpdate,
     data_cached: OnceLock<Py<UserAboutUpdateData>>,
@@ -532,66 +562,66 @@ impl From<wacore::types::events::UserAboutUpdate> for EvUserAboutUpdate {
 #[pymethods]
 impl EvUserAboutUpdate {
     #[getter]
-    fn data(&self, py: Python<'_>) -> Py<UserAboutUpdateData> {
+    fn data(&self, py: Python<'_>) -> PyResult<Py<UserAboutUpdateData>> {
         if let Some(data) = self.data_cached.get() {
-            data.clone_ref(py)
-        } else {
-            let new_data = UserAboutUpdateData { jid: Py::new(py, JID::from(self.inner.jid.clone())).unwrap(), status: self.inner.status.clone(), timestamp: Some(timestamp_to_py_datetime(py, self.inner.timestamp).unwrap()) };
-            let py_data = Py::new(py, new_data).unwrap();
-            self.data_cached.set(py_data.clone_ref(py)).ok();
-            py_data
+            return Ok(data.clone_ref(py));
         }
+        let new_data = UserAboutUpdateData {
+            jid: Py::new(py, JID::from(self.inner.jid.clone()))?,
+            status: self.inner.status.clone(),
+            timestamp: Some(timestamp_to_py_datetime(py, self.inner.timestamp)?),
+        };
+        let py_data = Py::new(py, new_data)?;
+        let _ = self.data_cached.set(py_data.clone_ref(py));
+        Ok(py_data)
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct LazyConversation {
-    inner: Box<waproto::whatsapp::Conversation>,
-    parsed: Option<Py<PyAny>>,
+    inner: waproto::whatsapp::Conversation,
+    parsed: OnceLock<Py<PyAny>>,
 }
 impl LazyConversation {
     pub fn new(inner: waproto::whatsapp::Conversation) -> Self {
-        Self { inner: Box::new(inner), parsed: None }
+        Self { inner, parsed: OnceLock::new() }
     }
 }
 #[pymethods]
 impl LazyConversation {
     #[getter]
-    fn conversation(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
-        if let Some(ref parsed) = self.parsed {
-            Ok(Some(parsed.clone_ref(py)))
-        } else {
-            let proto_type = get_lazy_conversation_proto_type(py)?;
-            let proto = &*self.inner;
-            let proto_bytes = proto.encode_to_vec();
-            let parsed_proto = from_string_to_python_proto(py, proto_type, &proto_bytes)?;
-            self.parsed = Some(parsed_proto.clone_ref(py));
-            Ok(Some(parsed_proto))
+    fn conversation(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        if let Some(parsed) = self.parsed.get() {
+            return Ok(Some(parsed.clone_ref(py)));
         }
+        let proto_type = get_lazy_conversation_proto_type(py)?;
+        let proto_bytes = self.inner.encode_to_vec();
+        let parsed_proto = from_string_to_python_proto(py, proto_type, &proto_bytes)?;
+        let _ = self.parsed.set(parsed_proto.clone_ref(py));
+        Ok(Some(parsed_proto))
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct EvJoinedGroup{
     inner: waproto::whatsapp::Conversation,
-    conversation_cached: Option<Py<LazyConversation>>,
+    conversation_cached: OnceLock<Py<LazyConversation>>,
 }
 impl EvJoinedGroup {
     pub fn new(inner: waproto::whatsapp::Conversation) -> Self {
-        Self { inner, conversation_cached: None }
+        Self { inner, conversation_cached: OnceLock::new() }
     }
 }
 #[pymethods]
 impl EvJoinedGroup {
     #[getter]
-    fn data(&mut self, py: Python<'_>) -> PyResult<Py<LazyConversation>> {
-        if let Some(ref cached) = self.conversation_cached {
-            Ok(cached.clone_ref(py))
-        } else {
-            let lazy_conversation = Py::new(py, LazyConversation::new(self.inner.clone())).unwrap();
-            self.conversation_cached = Some(lazy_conversation.clone_ref(py));
-            Ok(lazy_conversation)
+    fn data(&self, py: Python<'_>) -> PyResult<Py<LazyConversation>> {
+        if let Some(cached) = self.conversation_cached.get() {
+            return Ok(cached.clone_ref(py));
         }
+        let lazy_conversation = Py::new(py, LazyConversation::new(self.inner.clone()))?;
+        let _ = self.conversation_cached.set(lazy_conversation.clone_ref(py));
+        Ok(lazy_conversation)
     }
 }
 

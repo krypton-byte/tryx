@@ -28,6 +28,14 @@ Each release entry should include:
 3. migration notes if behavior changed
 4. compatibility impact (if any)
 
+## Unreleased (`dev`)
+
+- **Upstream Alignment**: Updated `whatsapp-rust` submodule to `0.9.0+` (`a69d3e2a`), removed duplicate `buffa` protobuf runtime in favor of `waproto::protobuf`, and switched to `AnyHttpClient` closed dispatch.
+- **New Namespaces**: Added `client.scheduled`, `client.chat_themes`, `client.assignments` (including offline `AssignmentsClient.read_persisted`), `client.quick_replies`, `client.settings`, `client.mex`, `client.bots` (`hatch_profile`), and `client.business`.
+- **Root, Groups & Advanced**: Added `link_preview` / `generate_link_preview`, `groups.add_participants_with_history`, `labels.view` / `view_all` / `rebuild_if_uninitialized`, `chat_actions.set_keep_chats_archived`, and PDO history sync methods on `client.advanced`.
+- **Events & Exceptions**: Added lazy `OnceLock` `Ev*` / `*Data` events across lifecycle, pairing, business, scheduled messages, chat themes, labels, and usernames; added `ServerRejectionError`, `TransportUnavailableError`, and `HttpStatusError` (subclassing `RuntimeError`).
+- **VoIP & Runtime**: Added `CallHandle.media_stats()`, `offer_timeout_secs`, validated `VideoOrientation`, `ack_queue_limits`, and `StoreCaps` bitmask for `PythonStore`.
+
 The release workflow produces these sections from commit metadata.
 
 ## API Surface Notes

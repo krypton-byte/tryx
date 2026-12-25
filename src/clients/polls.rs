@@ -13,15 +13,6 @@ pub struct PollsClient {
 	pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl PollsClient {
-	fn get_client(&self) -> PyResult<Arc<Client>> {
-		self.client_rx
-			.borrow()
-			.clone()
-			.ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-	}
-}
-
 #[pymethods]
 impl PollsClient {
 	fn create<'py>(
@@ -38,7 +29,7 @@ impl PollsClient {
 			));
 		}
 
-		let client = self.get_client()?;
+		let client = crate::clients::require_client(&self.client_rx)?;
 		let to_value = to.bind(py).borrow().as_whatsapp_jid();
 		let locals = get_current_locals(py)?;
 
@@ -48,7 +39,7 @@ impl PollsClient {
 				.create(to_value, name.as_str(), options.as_slice(), selectable_count)
 				.await
 				.map(|created| (created.send_result().message_id.clone().into_string(), created.secret().as_bytes().to_vec()))
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+				.map_err(crate::exceptions::map_wa_error)
 		})
 	}
 
@@ -66,7 +57,7 @@ impl PollsClient {
 			));
 		}
 
-		let client = self.get_client()?;
+		let client = crate::clients::require_client(&self.client_rx)?;
 		let to_value = to.bind(py).borrow().as_whatsapp_jid();
 		let locals = get_current_locals(py)?;
 
@@ -76,7 +67,7 @@ impl PollsClient {
 				.create_quiz(to_value, name.as_str(), options.as_slice(), correct_index)
 				.await
 				.map(|created| (created.send_result().message_id.clone().into_string(), created.secret().as_bytes().to_vec()))
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+				.map_err(crate::exceptions::map_wa_error)
 		})
 	}
 
@@ -95,7 +86,7 @@ impl PollsClient {
 			));
 		}
 
-		let client = self.get_client()?;
+		let client = crate::clients::require_client(&self.client_rx)?;
 		let chat_jid_value = chat_jid.bind(py).borrow().as_whatsapp_jid();
 		let creator_jid_value = poll_creator_jid.bind(py).borrow().as_whatsapp_jid();
 		let message_secret_value = message_secret.to_vec();
@@ -113,7 +104,7 @@ impl PollsClient {
 				)
 				.await
 				.map(|result| result.message_id.into_string())
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+				.map_err(crate::exceptions::map_wa_error)
 		})
 	}
 
@@ -141,7 +132,7 @@ impl PollsClient {
 			&creator.to_string(),
 			&voter.to_string(),
 		)
-		.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+		.map_err(crate::exceptions::map_wa_error)
 	}
 
 	/// Aggregate poll votes without LID/PN fallback (stateless helper).

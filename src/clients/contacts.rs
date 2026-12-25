@@ -12,7 +12,7 @@ use wacore::iq::usync::{
     UserInfoSpec,
 };
 
-use crate::types::{JID, ProfilePicture};
+use crate::types::{JID, LidPnEntry, ProfilePicture, PyJidArg};
 use crate::wacore::iq::usync::{ContactInfo, IsOnWhatsAppResult, UserInfo, UsernameLookupUser};
 
 #[pyclass]
@@ -20,19 +20,25 @@ pub struct ContactClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
-impl ContactClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx
-            .borrow()
-            .clone()
-            .ok_or_else(|| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first."))
-    }
-}
-
 #[pymethods]
 impl ContactClient {
+    #[pyo3(signature = (jid))]
+    fn get_lid_pn_entry<'py>(&self, py: Python<'py>, jid: PyJidArg<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        let jid_value = jid.into_whatsapp_jid()?;
+
+        future_into_py_with_locals::<_, Option<LidPnEntry>>(py, locals, async move {
+            client
+                .get_lid_pn_entry(&jid_value)
+                .await
+                .map(|opt| opt.map(LidPnEntry::from))
+                .map_err(crate::exceptions::map_wa_error)
+        })
+    }
+
     fn get_info<'py>(&self, py: Python<'py>, phones: Vec<String>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Vec<Py<ContactInfo>>>(py, locals, async move {
@@ -51,7 +57,7 @@ impl ContactClient {
             let info = client
                 .execute(spec)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             let result = Python::attach(|py| {
                 info.into_iter()
                     .map(|item| Py::new(py, ContactInfo::from(item)))
@@ -63,7 +69,7 @@ impl ContactClient {
     }
 
     fn get_user_info<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let spec = UserInfoSpec::new(vec![jid_value], wacore::time::now_millis().to_string());
@@ -72,7 +78,7 @@ impl ContactClient {
             let info = client
                 .execute(spec)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             Python::attach(|py| {
                 let dict = PyDict::new(py);
@@ -100,7 +106,7 @@ impl ContactClient {
         username: String,
         username_key: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
 
         future_into_py_with_locals::<_, Option<Py<UsernameLookupUser>>>(py, locals, async move {
@@ -108,7 +114,7 @@ impl ContactClient {
                 .contacts()
                 .find_by_username(&username, username_key.as_deref())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             Python::attach(|py| match result {
                 wacore::iq::usync::UsernameLookup::Found(user) => {
@@ -133,7 +139,7 @@ impl ContactClient {
         jid: Py<JID>,
         preview: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
         let jid_obj = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
 
@@ -151,7 +157,7 @@ impl ContactClient {
                 .pictures()
                 .lookup(req)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?
+                .map_err(crate::exceptions::map_wa_error)?
                 .into_found()
                 .ok_or(PyErr::new::<pyo3::exceptions::PyValueError, _>(
                     "Profile picture not found",
@@ -161,7 +167,7 @@ impl ContactClient {
     }
 
     fn is_on_whatsapp<'py>(&self, py: Python<'py>, jid: Vec<Py<JID>>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = crate::clients::require_client(&self.client_rx)?;
 
         let jid_values = jid
             .into_iter()

@@ -2,6 +2,7 @@ use std::sync::Arc;
 use whatsapp_rust::TokioRuntime;
 use whatsapp_rust::bot::Bot;
 use whatsapp_rust::store::SqliteStore;
+use whatsapp_rust::http::AnyHttpClient;
 use whatsapp_rust_tokio_transport::TokioWebSocketTransportFactory;
 use whatsapp_rust_ureq_http_client::UreqHttpClient;
 use wacore::types::events::Event;
@@ -15,7 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Bot::builder()
         .with_backend_arc(backend)
         .with_transport_factory(TokioWebSocketTransportFactory::new())
-        .with_http_client(UreqHttpClient::new())
+        .with_typed_http_client(AnyHttpClient::ureq(UreqHttpClient::new()))
         .on_event(|event, _client| async move {
             match &*event {
                 Event::PairingQrCode(qr) => {
