@@ -79,6 +79,39 @@
         <loc>https://krypton-byte.github.io/tryx/dev/api/profile/</loc>
       </url>
       <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/labels/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/comments/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/scheduled/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/chat-themes/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/assignments/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/quick-replies/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/business/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/bots/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/mex/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/settings/</loc>
+      </url>
+      <url>
+        <loc>https://krypton-byte.github.io/tryx/dev/api/advanced/</loc>
+      </url>
+      <url>
         <loc>https://krypton-byte.github.io/tryx/dev/api/voip/</loc>
       </url>
       <url>
