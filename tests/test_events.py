@@ -82,6 +82,18 @@ class TestEventClassesExist:
         "EvClearChatUpdate",
         "EvUserStatusMuteUpdate",
         "EvDirtyState",
+        "EvCompanionCodeRequest",
+        "EvFullHistorySyncOnDemandResponse",
+        "EvScheduledMessageRevealed",
+        "EvScheduledMessagePosted",
+        "EvChatThemeUpdate",
+        "EvNoteEditUpdate",
+        "EvDeviceAgentUpdate",
+        "EvChatAssignmentUpdate",
+        "EvUsernameSet",
+        "EvUsernameDelete",
+        "EvOwnUsernameUpdate",
+        "EvLabelSublistUpdate",
     ]
 
     def test_all_event_classes_importable(self) -> None:
@@ -121,6 +133,21 @@ class TestEventClassesExist:
             ("EvClearChatUpdate", "ClearChatUpdateData"),
             ("EvUserStatusMuteUpdate", "UserStatusMuteUpdateData"),
             ("EvDirtyState", "DirtyStateData"),
+            ("EvCompanionCodeRequest", "CompanionCodeRequestData"),
+            (
+                "EvFullHistorySyncOnDemandResponse",
+                "FullHistorySyncOnDemandResponseData",
+            ),
+            ("EvScheduledMessageRevealed", "ScheduledMessageRevealedData"),
+            ("EvScheduledMessagePosted", "ScheduledMessagePostedData"),
+            ("EvChatThemeUpdate", "ChatThemeUpdateData"),
+            ("EvNoteEditUpdate", "NoteEditUpdateData"),
+            ("EvDeviceAgentUpdate", "DeviceAgentUpdateData"),
+            ("EvChatAssignmentUpdate", "ChatAssignmentUpdateData"),
+            ("EvUsernameSet", "UsernameSetData"),
+            ("EvUsernameDelete", "UsernameDeleteData"),
+            ("EvOwnUsernameUpdate", "OwnUsernameUpdateData"),
+            ("EvLabelSublistUpdate", "LabelSublistUpdateData"),
         ]
         for ev_name, data_name in lazy_pairs:
             ev_cls = getattr(events, ev_name)
