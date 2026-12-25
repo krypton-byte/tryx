@@ -329,5 +329,5 @@ class TestTryxInitialization:
             async def put_identity(self, *args: object, **kwargs: object) -> None:
                 return None
 
-        app = Tryx(_DummyPythonStore())
+        app = Tryx(_DummyPythonStore())  # type: ignore[arg-type]
         assert app.get_client() is not None

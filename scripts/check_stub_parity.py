@@ -22,14 +22,28 @@ MODULES = [
 
 
 CLASS_PATTERN = re.compile(r"^class\s+([A-Za-z_][A-Za-z0-9_]*)")
+REEXPORT_PATTERN = re.compile(
+    r"^(?:from\s+\.[A-Za-z0-9_.]+\s+import\s+\(?\s*)?([A-Za-z_][A-Za-z0-9_]*)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)"
+)
+
+# Documented Python-side protocols/typing helpers without a Rust runtime class.
+ALLOWED_STUB_ONLY: dict[str, set[str]] = {
+    "tryx.events": {"Subject"},
+    "tryx.backend": {"FfiStoreProtocol", "PostgresStore", "RedisStore", "StoreBase"},
+}
 
 
 def classes_from_stub(stub_path: Path) -> set[str]:
     names: set[str] = set()
     for line in stub_path.read_text(encoding="utf-8").splitlines():
-        match = CLASS_PATTERN.match(line.strip())
+        stripped = line.strip()
+        match = CLASS_PATTERN.match(stripped)
         if match:
             names.add(match.group(1))
+            continue
+        reexport = REEXPORT_PATTERN.match(stripped)
+        if reexport and reexport.group(1) == reexport.group(2):
+            names.add(reexport.group(2))
     return names
 
 
@@ -58,9 +72,10 @@ def main() -> int:
 
         stub_classes = classes_from_stub(stub_path)
         runtime_classes = classes_from_runtime(module_name)
+        allowed_stub_only = ALLOWED_STUB_ONLY.get(module_name, set())
 
         missing_in_stub = sorted(runtime_classes - stub_classes)
-        missing_in_runtime = sorted(stub_classes - runtime_classes)
+        missing_in_runtime = sorted(stub_classes - runtime_classes - allowed_stub_only)
 
         if missing_in_stub or missing_in_runtime:
             has_diff = True
