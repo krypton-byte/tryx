@@ -20,6 +20,11 @@ use crate::clients::events::EventsClient;
 use crate::clients::mex::MexClient;
 use crate::clients::settings::SettingsClient;
 use crate::clients::voip::VoipClient;
+use crate::clients::scheduled::ScheduledClient;
+use crate::clients::chat_themes::ChatThemesClient;
+use crate::clients::assignments::AssignmentsClient;
+use crate::clients::quick_replies::QuickRepliesClient;
+use crate::exceptions::map_wa_error;
 use crate::clients::labels::LabelsClient;
 use crate::clients::blocking::BlockingClient;
 use crate::clients::groups::GroupsClient;
@@ -152,6 +157,13 @@ pub struct TryxClient {
     pub mex_cache: OnceLock<Py<MexClient>>,
     pub bots_cache: OnceLock<Py<BotsClient>>,
     pub business_cache: OnceLock<Py<BusinessClient>>,
+    pub quick_replies_cache: OnceLock<Py<QuickRepliesClient>>,
+    #[pyo3(get)]
+    pub scheduled: Py<ScheduledClient>,
+    #[pyo3(get)]
+    pub chat_themes: Py<ChatThemesClient>,
+    #[pyo3(get)]
+    pub assignments: Py<AssignmentsClient>,
 }
 
 impl TryxClient {
@@ -201,6 +213,7 @@ impl TryxClient {
         jid: whatsapp_rust::Jid,
         text: String,
         quoted: Option<Py<EvMessage>>,
+        link_preview: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
         let client = self.client_rx.borrow().clone().ok_or_else(|| {
             PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first.")
@@ -208,6 +221,13 @@ impl TryxClient {
         let locals = get_current_locals(py)?;
         let context_info = Self::quote_context(py, quoted.as_ref());
         future_into_py_with_locals::<_, Py<SendResult>>(py, locals, async move {
+            if link_preview && quoted.is_none() {
+                let send_result = client
+                    .send_text_with_link_preview(jid, text, whatsapp_rust::features::LinkPreviewOptions::default())
+                    .await
+                    .map_err(map_wa_error)?;
+                return Python::attach(|py| Self::into_send_result(py, send_result));
+            }
             match quoted {
                 Some(_) => {
                     let mut ext = wa::ExtendedTextMessage::default();
@@ -218,7 +238,7 @@ impl TryxClient {
                     let send_result = client
                         .send_message(jid, message)
                         .await
-                        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                        .map_err(map_wa_error)?;
                     Python::attach(|py| Self::into_send_result(py, send_result))
                 }
                 None => {
@@ -227,7 +247,7 @@ impl TryxClient {
                     let send_result = client
                         .send_message(jid, message)
                         .await
-                        .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                        .map_err(map_wa_error)?;
                     Python::attach(|py| Self::into_send_result(py, send_result))
                 }
             }
@@ -254,6 +274,13 @@ impl TryxClient {
     #[getter]
     fn bots(&self, py: Python<'_>) -> PyResult<Py<BotsClient>> {
         Self::get_or_init_subclient(py, &self.bots_cache, || BotsClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
+    #[getter]
+    fn quick_replies(&self, py: Python<'_>) -> PyResult<Py<QuickRepliesClient>> {
+        Self::get_or_init_subclient(py, &self.quick_replies_cache, || QuickRepliesClient {
             client_rx: self.client_rx.clone(),
         })
     }
@@ -459,16 +486,43 @@ impl TryxClient {
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
-    #[pyo3(signature = (to, text, quoted=None))]
-    fn send_text<'py>(&self, py: Python<'py>, to: PyJidArg<'py>, text: String, quoted: Option<Py<EvMessage>>) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (to, text, quoted=None, link_preview=false))]
+    fn send_text<'py>(&self, py: Python<'py>, to: PyJidArg<'py>, text: String, quoted: Option<Py<EvMessage>>, link_preview: bool) -> PyResult<Bound<'py, PyAny>> {
         let jid = to.into_whatsapp_jid()?;
-        self.send_text_inner(py, jid, text, quoted)
+        self.send_text_inner(py, jid, text, quoted, link_preview)
     }
 
     /// Reply directly to an incoming `EvMessage` with text, automatically quoting it.
-    fn reply_text<'py>(&self, py: Python<'py>, event: Py<EvMessage>, text: String) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (event, text, link_preview=false))]
+    fn reply_text<'py>(&self, py: Python<'py>, event: Py<EvMessage>, text: String, link_preview: bool) -> PyResult<Bound<'py, PyAny>> {
         let chat = event.bind(py).borrow().inner_message_info.source.chat.clone();
-        self.send_text_inner(py, chat, text, Some(event))
+        self.send_text_inner(py, chat, text, Some(event), link_preview)
+    }
+
+    /// Generate a link preview metadata dict for `url`.
+    fn generate_link_preview<'py>(&self, py: Python<'py>, url: String) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.client_rx.borrow().clone().ok_or_else(|| {
+            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>("Client is not running. Call Tryx.run() or Tryx.run_blocking() first.")
+        })?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, Py<PyAny>>(py, locals, async move {
+            let preview = client
+                .generate_link_preview(url.as_str(), whatsapp_rust::features::LinkPreviewOptions::default())
+                .await
+                .map_err(map_wa_error)?;
+            Python::attach(|py| {
+                let dict = pyo3::types::PyDict::new(py);
+                dict.set_item("url", preview.url)?;
+                dict.set_item("title", preview.title)?;
+                dict.set_item("description", preview.description)?;
+                dict.set_item("matched_text", preview.matched_text)?;
+                dict.set_item(
+                    "jpeg_thumbnail",
+                    preview.jpeg_thumbnail.map(|b| PyBytes::new(py, &b).unbind()),
+                )?;
+                Ok(dict.into_any().unbind())
+            })
+        })
     }
 
     /// React directly to an incoming `EvMessage` with an emoji (pass `""` to remove reaction).

@@ -76,4 +76,48 @@ impl LabelsClient {
             Ok(())
         })
     }
+
+    fn view<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, String>(py, locals, async move {
+            let view = client
+                .labels()
+                .view()
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            serde_json::to_string(&view)
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+        })
+    }
+
+    fn view_all<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, String>(py, locals, async move {
+            let view = client
+                .labels()
+                .view_all()
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            serde_json::to_string(&view)
+                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+        })
+    }
+
+    fn rebuild_if_uninitialized<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, String>(py, locals, async move {
+            let guard = client
+                .labels()
+                .guard()
+                .map_err(crate::exceptions::map_wa_error)?;
+            let res = guard
+                .rebuild_if_uninitialized()
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            Ok(format!("{res:?}"))
+        })
+    }
 }

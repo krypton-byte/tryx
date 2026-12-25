@@ -5,9 +5,13 @@ use self::voip::{AudioPlayer, VideoPlayer};
 
 use self::clients::tryx_client::TryxClient;
 use self::clients::voip::{CallHandle, IncomingCallEvent, VoipClient};
+use self::clients::scheduled::{ScheduledClient, ScheduledSendResult};
+use self::clients::chat_themes::ChatThemesClient;
+use self::clients::assignments::{AssignmentsClient, BusinessAgentInfo};
 use self::clients::tryx::Tryx;
 use self::clients::advanced::AdvancedClient;
 use self::clients::bots::BotsClient;
+use self::clients::quick_replies::QuickRepliesClient;
 use self::clients::business::BusinessClient;
 use self::clients::chat_actions::ChatActionsClient;
 use self::clients::chatstate::ChatstateClient;
@@ -154,6 +158,30 @@ use self::events::types::{
     UserStatusMuteUpdateData,
     EvDirtyState,
     DirtyStateData,
+    EvCompanionCodeRequest,
+    CompanionCodeRequestData,
+    EvFullHistorySyncOnDemandResponse,
+    FullHistorySyncOnDemandResponseData,
+    EvScheduledMessageRevealed,
+    ScheduledMessageRevealedData,
+    EvScheduledMessagePosted,
+    ScheduledMessagePostedData,
+    EvChatThemeUpdate,
+    ChatThemeUpdateData,
+    EvNoteEditUpdate,
+    NoteEditUpdateData,
+    EvDeviceAgentUpdate,
+    DeviceAgentUpdateData,
+    EvChatAssignmentUpdate,
+    ChatAssignmentUpdateData,
+    EvUsernameSet,
+    UsernameSetData,
+    EvUsernameDelete,
+    UsernameDeleteData,
+    EvOwnUsernameUpdate,
+    OwnUsernameUpdateData,
+    EvLabelSublistUpdate,
+    LabelSublistUpdateData,
     GroupUpdateData,
     GroupNotificationAction,
     GroupParticipant as EventGroupParticipant,
@@ -177,7 +205,7 @@ use self::events::types::{
     EvPushNameUpdateData,
 };
 use self::backend::{BackendBase, SqliteStore, StoredDeviceSummary, store_types::*};
-use self::exceptions::{EventDispatchError, FailedBuildClient, FailedToDecodeProto, PyPayloadBuildError, UnsupportedBackend, UnsupportedEventType};
+use self::exceptions::{EventDispatchError, FailedBuildClient, FailedToDecodeProto, HttpStatusError, PyPayloadBuildError, ServerRejectionError, TransportUnavailableError, UnsupportedBackend, UnsupportedEventType};
 use self::types::{DeviceSentMeta, JID, LidPnEntry, MediaReuploadResult, MessageInfo, MessageSource, MsgBotInfo, MsgMetaInfo, ProfilePicture, SendResult, UploadResponse};
 use self::wacore::download::MediaType;
 use self::wacore::node::{Attrs, Node, NodeContent, NodeValue};
@@ -243,6 +271,12 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     client_module.add_class::<VoipClient>()?;
     client_module.add_class::<CallHandle>()?;
     client_module.add_class::<IncomingCallEvent>()?;
+    client_module.add_class::<ScheduledClient>()?;
+    client_module.add_class::<ScheduledSendResult>()?;
+    client_module.add_class::<ChatThemesClient>()?;
+    client_module.add_class::<AssignmentsClient>()?;
+    client_module.add_class::<BusinessAgentInfo>()?;
+    client_module.add_class::<QuickRepliesClient>()?;
     client_module.add_class::<ContactClient>()?;
     client_module.add_class::<ChatActionsClient>()?;
     client_module.add_class::<CommunityClient>()?;
@@ -454,6 +488,30 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     events_module.add_class::<UserStatusMuteUpdateData>()?;
     events_module.add_class::<EvDirtyState>()?;
     events_module.add_class::<DirtyStateData>()?;
+    events_module.add_class::<EvCompanionCodeRequest>()?;
+    events_module.add_class::<CompanionCodeRequestData>()?;
+    events_module.add_class::<EvFullHistorySyncOnDemandResponse>()?;
+    events_module.add_class::<FullHistorySyncOnDemandResponseData>()?;
+    events_module.add_class::<EvScheduledMessageRevealed>()?;
+    events_module.add_class::<ScheduledMessageRevealedData>()?;
+    events_module.add_class::<EvScheduledMessagePosted>()?;
+    events_module.add_class::<ScheduledMessagePostedData>()?;
+    events_module.add_class::<EvChatThemeUpdate>()?;
+    events_module.add_class::<ChatThemeUpdateData>()?;
+    events_module.add_class::<EvNoteEditUpdate>()?;
+    events_module.add_class::<NoteEditUpdateData>()?;
+    events_module.add_class::<EvDeviceAgentUpdate>()?;
+    events_module.add_class::<DeviceAgentUpdateData>()?;
+    events_module.add_class::<EvChatAssignmentUpdate>()?;
+    events_module.add_class::<ChatAssignmentUpdateData>()?;
+    events_module.add_class::<EvUsernameSet>()?;
+    events_module.add_class::<UsernameSetData>()?;
+    events_module.add_class::<EvUsernameDelete>()?;
+    events_module.add_class::<UsernameDeleteData>()?;
+    events_module.add_class::<EvOwnUsernameUpdate>()?;
+    events_module.add_class::<OwnUsernameUpdateData>()?;
+    events_module.add_class::<EvLabelSublistUpdate>()?;
+    events_module.add_class::<LabelSublistUpdateData>()?;
     _py.add_submodule(&events_module)?;
 
     let backend_module = PyModule::new(_py.py(), "backend")?;
@@ -477,6 +535,9 @@ fn _tryx(_py: &Bound<PyModule>) -> PyResult<()> {
     exceptions_module.add("PyPayloadBuildError", _py.py().get_type::<PyPayloadBuildError>())?;
     exceptions_module.add("UnsupportedBackend", _py.py().get_type::<UnsupportedBackend>())?;
     exceptions_module.add("UnsupportedEventType", _py.py().get_type::<UnsupportedEventType>())?;
+    exceptions_module.add("ServerRejectionError", _py.py().get_type::<ServerRejectionError>())?;
+    exceptions_module.add("TransportUnavailableError", _py.py().get_type::<TransportUnavailableError>())?;
+    exceptions_module.add("HttpStatusError", _py.py().get_type::<HttpStatusError>())?;
     _py.add_submodule(&exceptions_module)?;
 
     let types_module = PyModule::new(_py.py(), "types")?;

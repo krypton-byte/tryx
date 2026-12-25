@@ -247,12 +247,32 @@ impl CallHandle {
     }
 
     fn set_video_orientation<'py>(&self, py: Python<'py>, orientation: u8) -> PyResult<Bound<'py, PyAny>> {
+        let validated = wacore::voip_control::VideoOrientation::from_signaling(orientation)
+            .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("orientation must be 0, 1, 2, or 3"))?;
         let call = self.inner.clone();
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
-            call.set_video_orientation(orientation).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+            call.set_video_orientation_value(validated)
+                .await
+                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
             Ok(())
         })
+    }
+
+    fn media_stats(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let stats = self.inner.media_stats();
+        let dict = pyo3::types::PyDict::new(py);
+        dict.set_item("rtp_received", stats.rtp_received)?;
+        dict.set_item("rtp_payload_type_unexpected", stats.rtp_payload_type_unexpected)?;
+        dict.set_item("srtp_unprotect_failed", stats.srtp_unprotect_failed)?;
+        dict.set_item("sframe_decrypt_failed", stats.sframe_decrypt_failed)?;
+        dict.set_item("audio_frames_decoded", stats.audio_frames_decoded)?;
+        dict.set_item("audio_frames_delivered", stats.audio_frames_delivered)?;
+        dict.set_item("audio_frames_concealed", stats.audio_frames_concealed)?;
+        dict.set_item("audio_sink_dropped", stats.audio_sink_dropped)?;
+        dict.set_item("video_sink_dropped", stats.video_sink_dropped)?;
+        dict.set_item("peer_keyframe_requests", stats.peer_keyframe_requests)?;
+        Ok(dict.into_any().unbind())
     }
 
     fn invite_participant<'py>(&self, py: Python<'py>, target: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
@@ -304,13 +324,20 @@ impl VoipClient {
     /// `frames() -> async iterator[bytes]`; `audio_sink` must expose
     /// `write(bytes) -> awaitable`. Each audio frame is 960 little-endian
     /// signed-16-bit mono samples at 16 kHz.
+    #[pyo3(signature = (peer, audio_source, audio_sink, offer_timeout_secs=None))]
     fn call<'py>(
         &self,
         py: Python<'py>,
         peer: Py<JID>,
         audio_source: Py<PyAny>,
         audio_sink: Py<PyAny>,
+        offer_timeout_secs: Option<f64>,
     ) -> PyResult<Bound<'py, PyAny>> {
+        if let Some(secs) = offer_timeout_secs {
+            if !secs.is_finite() || secs <= 0.0 {
+                return Err(pyo3::exceptions::PyValueError::new_err("offer_timeout_secs must be positive"));
+            }
+        }
         let client = self.get_client()?;
         let peer_value = peer.bind(py).borrow().as_whatsapp_jid();
         let bridge = bridge_from_python(py, Some(audio_source), Some(audio_sink), None, None)?;
@@ -323,19 +350,25 @@ impl VoipClient {
         let mut tasks = bridge.tasks;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Py<CallHandle>>(py, locals, async move {
-            let result = client
-                .voip()
+            let voip = client.voip();
+            let fut = voip
                 .call(&peer_value)
                 .audio(source, sink)
-                .start()
-                .await;
+                .start();
+            let result = match offer_timeout_secs {
+                Some(secs) => match tokio::time::timeout(std::time::Duration::from_secs_f64(secs), fut).await {
+                    Ok(res) => res.map_err(|e| e.to_string()),
+                    Err(_) => Err("call offer timed out".to_string()),
+                },
+                None => fut.await.map_err(|e| e.to_string()),
+            };
             let handle = match result {
                 Ok(handle) => handle,
                 Err(error) => {
                     for task in tasks.drain(..) {
                         task.abort();
                     }
-                    return Err(pyo3::exceptions::PyRuntimeError::new_err(error.to_string()));
+                    return Err(pyo3::exceptions::PyRuntimeError::new_err(error));
                 }
             };
             Python::attach(|py| {
@@ -351,10 +384,17 @@ impl VoipClient {
     }
 
     /// Start an outgoing 1:1 call with Rust-side H.264 video source/sink.
+    #[pyo3(signature = (peer, audio_source, audio_sink, video_source, video_sink, offer_timeout_secs=None))]
     fn video_call<'py>(
         &self, py: Python<'py>, peer: Py<JID>, audio_source: Py<PyAny>,
         audio_sink: Py<PyAny>, video_source: Py<PyAny>, video_sink: Py<PyAny>,
+        offer_timeout_secs: Option<f64>,
     ) -> PyResult<Bound<'py, PyAny>> {
+        if let Some(secs) = offer_timeout_secs {
+            if !secs.is_finite() || secs <= 0.0 {
+                return Err(pyo3::exceptions::PyValueError::new_err("offer_timeout_secs must be positive"));
+            }
+        }
         let client = self.get_client()?;
         let peer_value = peer.bind(py).borrow().as_whatsapp_jid();
         let bridge = bridge_from_python(py, Some(audio_source), Some(audio_sink), Some(video_source), Some(video_sink))?;
@@ -365,10 +405,18 @@ impl VoipClient {
         let mut tasks = bridge.tasks;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Py<CallHandle>>(py, locals, async move {
-            let result = client.voip().call(&peer_value).audio(source, sink).video(video_source, video_sink).start().await;
+            let voip = client.voip();
+            let fut = voip.call(&peer_value).audio(source, sink).video(video_source, video_sink).start();
+            let result = match offer_timeout_secs {
+                Some(secs) => match tokio::time::timeout(std::time::Duration::from_secs_f64(secs), fut).await {
+                    Ok(res) => res.map_err(|e| e.to_string()),
+                    Err(_) => Err("video call offer timed out".to_string()),
+                },
+                None => fut.await.map_err(|e| e.to_string()),
+            };
             let handle = match result {
                 Ok(handle) => handle,
-                Err(error) => { for task in tasks.drain(..) { task.abort(); } return Err(pyo3::exceptions::PyRuntimeError::new_err(error.to_string())); }
+                Err(error) => { for task in tasks.drain(..) { task.abort(); } return Err(pyo3::exceptions::PyRuntimeError::new_err(error)); }
             };
             Python::attach(|py| Py::new(py, CallHandle { inner: Arc::new(handle), bridge_tasks: Arc::new(std::sync::Mutex::new(tasks)) }))
         })

@@ -30,6 +30,10 @@ pub mod settings;
 pub mod mex;
 pub mod bots;
 pub mod business;
+pub mod scheduled;
+pub mod chat_themes;
+pub mod assignments;
+pub mod quick_replies;
 
 /// Returns the running `Arc<Client>` or a consistent `RuntimeError` if `Tryx` has not started.
 #[inline]

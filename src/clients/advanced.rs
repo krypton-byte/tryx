@@ -270,4 +270,80 @@ impl AdvancedClient {
             Ok(())
         })
     }
+
+    #[pyo3(signature = (history_from_timestamp=None, history_duration_days=None))]
+    fn request_full_history_sync<'py>(
+        &self,
+        py: Python<'py>,
+        history_from_timestamp: Option<u64>,
+        history_duration_days: Option<u32>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, String>(py, locals, async move {
+            let req_id = client
+                .request_full_history_sync(history_from_timestamp, history_duration_days)
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            Ok(req_id.into_string())
+        })
+    }
+
+    fn fetch_message_history<'py>(
+        &self,
+        py: Python<'py>,
+        chat_jid: Py<JID>,
+        oldest_msg_id: String,
+        oldest_msg_from_me: bool,
+        oldest_msg_timestamp_ms: i64,
+        count: i32,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let chat_jid_val = chat_jid.bind(py).borrow().as_whatsapp_jid();
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, String>(py, locals, async move {
+            client
+                .fetch_message_history(
+                    &chat_jid_val,
+                    oldest_msg_id.as_str(),
+                    oldest_msg_from_me,
+                    oldest_msg_timestamp_ms,
+                    count,
+                )
+                .await
+                .map_err(crate::exceptions::map_wa_error)
+        })
+    }
+
+    fn request_syncd_snapshot_recovery<'py>(
+        &self,
+        py: Python<'py>,
+        collection: String,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, String>(py, locals, async move {
+            client
+                .request_syncd_snapshot_recovery(collection.as_str())
+                .await
+                .map_err(crate::exceptions::map_wa_error)
+        })
+    }
+
+    fn send_pdo_placeholder_resend_request<'py>(
+        &self,
+        py: Python<'py>,
+        event: Py<crate::events::types::EvMessage>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let info = Arc::clone(&event.bind(py).borrow().inner_message_info);
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals(py, locals, async move {
+            client
+                .send_pdo_placeholder_resend_request(&info)
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            Ok(())
+        })
+    }
 }

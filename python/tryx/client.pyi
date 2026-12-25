@@ -97,6 +97,7 @@ class Tryx:
         presence_policy: str = "automatic",
         wanted_pre_key_count: int | None = None,
         resend_rate_limit: tuple[int, int] | None = None,
+        ack_queue_limits: tuple[int, int] | None = None,
     ) -> None:
         """Create a Tryx runtime with the given storage backend.
 
@@ -185,6 +186,10 @@ class TryxClient:
     mex: MexClient
     bots: BotsClient
     business: BusinessClient
+    quick_replies: QuickRepliesClient
+    scheduled: ScheduledClient
+    chat_themes: ChatThemesClient
+    assignments: AssignmentsClient
 
     def is_connected(self) -> bool:
         """Return True if the underlying WebSocket is connected."""
@@ -271,7 +276,11 @@ class TryxClient:
         """
         ...
     async def send_text(
-        self, to: JID | str, text: str, quoted: EvMessage | None = None
+        self,
+        to: JID | str,
+        text: str,
+        quoted: EvMessage | None = None,
+        link_preview: bool = False,
     ) -> SendResult:
         """Send a plain text message.
 
@@ -292,8 +301,13 @@ class TryxClient:
             print(result.message_id)
         """
         ...
-    async def reply_text(self, event: EvMessage, text: str) -> SendResult:
+    async def reply_text(
+        self, event: EvMessage, text: str, link_preview: bool = False
+    ) -> SendResult:
         """Reply directly to an incoming ``EvMessage`` with text, quoting it."""
+        ...
+    async def generate_link_preview(self, url: str) -> dict[str, object]:
+        """Generate link preview metadata for a URL."""
         ...
     async def react(self, event: EvMessage, emoji: str) -> SendResult:
         """React directly to an incoming ``EvMessage`` with an emoji."""
@@ -646,6 +660,10 @@ class CallHandle:
         """
         ...
 
+    def media_stats(self) -> dict[str, int]:
+        """Return a snapshot of RTP/audio/video media statistics."""
+        ...
+
     async def start_video(
         self, video_source: VideoSource, video_sink: VideoSink
     ) -> None:
@@ -832,7 +850,11 @@ class VoipClient:
     """VoIP client for making and receiving voice/video calls."""
 
     async def call(
-        self, peer: JID, audio_source: AudioSource, audio_sink: AudioSink
+        self,
+        peer: JID,
+        audio_source: AudioSource,
+        audio_sink: AudioSink,
+        offer_timeout_secs: float | None = None,
     ) -> CallHandle:
         """Start a 1:1 voice call.
 
@@ -913,6 +935,7 @@ class VoipClient:
         audio_sink: AudioSink,
         video_source: VideoSource,
         video_sink: VideoSink,
+        offer_timeout_secs: float | None = None,
     ) -> CallHandle:
         """Start a 1:1 video call with camera and microphone.
 
@@ -1115,6 +1138,22 @@ class AdvancedClient:
         """Gracefully shut down the underlying WhatsApp client."""
         ...
 
+    async def request_full_history_sync(
+        self,
+        history_from_timestamp: int | None = None,
+        history_duration_days: int | None = None,
+    ) -> str: ...
+    async def fetch_message_history(
+        self,
+        chat_jid: JID,
+        oldest_msg_id: str,
+        oldest_msg_from_me: bool,
+        oldest_msg_timestamp_ms: int,
+        count: int,
+    ) -> str: ...
+    async def request_syncd_snapshot_recovery(self, collection: str) -> str: ...
+    async def send_pdo_placeholder_resend_request(self, event: EvMessage) -> None: ...
+
 class LabelsClient:
     """WhatsApp label app-state operations.
 
@@ -1172,6 +1211,10 @@ class LabelsClient:
             RuntimeError: If the client is not running.
         """
         ...
+
+    async def view(self) -> str: ...
+    async def view_all(self) -> str: ...
+    async def rebuild_if_uninitialized(self) -> str: ...
 
 class CommentsClient:
     """Channel/comment operations anchored to a received parent message.
@@ -1805,6 +1848,60 @@ class ChatActionsClient:
             )
         """
         ...
+
+    async def set_keep_chats_archived(self, keep: bool) -> None: ...
+    def link_previews_disabled(self) -> bool | None: ...
+    def primary_link_preview_support(self) -> tuple[bool, bool] | None: ...
+
+class ScheduledSendResult:
+    message_id: str
+    to: JID
+    reveal_key_id: str
+    scheduled_at: int
+    @property
+    def reveal_key(self) -> bytes: ...
+
+class ScheduledClient:
+    async def schedule_text(
+        self, to: JID | str, text: str, send_at: int
+    ) -> ScheduledSendResult: ...
+    async def schedule_message(
+        self, to: JID | str, message: MessageProto, send_at: int
+    ) -> ScheduledSendResult: ...
+    async def unschedule(
+        self, chat: JID | str, message_id: str, reveal_key_id: str
+    ) -> None: ...
+
+class ChatThemesClient:
+    async def set(
+        self, chat: JID | str, color_scheme_id: str | None = None
+    ) -> SendResult: ...
+    async def clear(self, chat: JID | str) -> SendResult: ...
+    async def set_custom_image(
+        self,
+        chat: JID | str,
+        image: bytes,
+        color_scheme_id: str | None = None,
+        dim_level: float | None = None,
+    ) -> SendResult: ...
+
+class BusinessAgentInfo:
+    id: str
+    name: str
+    device_id: int | None
+    deleted: bool
+    is_me: bool
+
+class AssignmentsClient:
+    async def readiness(self) -> str: ...
+    async def agents(self) -> list[BusinessAgentInfo]: ...
+    async def agents_if_complete(self) -> list[BusinessAgentInfo] | None: ...
+    async def assigned_agent(self, jid: JID | str) -> BusinessAgentInfo | None: ...
+    async def assigned_chats(self, agent_id: str) -> list[JID]: ...
+    async def assign_chat(self, jid: JID | str, agent_id: str) -> None: ...
+    async def unassign_chat(self, jid: JID | str) -> None: ...
+    @staticmethod
+    async def read_persisted(store: BackendBase) -> dict[str, object] | None: ...
 
 class GroupType:
     """Classification of a WhatsApp group (default, community, linked)."""
@@ -3852,6 +3949,23 @@ class BotsClient:
     async def list(self) -> dict[str, object]:
         """Fetch the bot directory."""
         ...
+
+    async def hatch_profile(self) -> dict[str, str | None] | None:
+        """Fetch the Muse / Hatch AI bot profile, if configured."""
+        ...
+
+class QuickRepliesClient:
+    """WhatsApp Business quick-reply app-state operations."""
+
+    async def set_quick_reply(
+        self,
+        id: str,
+        shortcut: str,
+        message: str,
+        keywords: list[str] = ...,
+        count: int = 0,
+    ) -> None: ...
+    async def delete_quick_reply(self, id: str) -> None: ...
 
 class BusinessClient:
     """WhatsApp Business catalog, collections, orders, profile, and quick replies."""

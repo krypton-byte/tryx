@@ -10,6 +10,7 @@ use tokio::time::{Duration, interval};
 use wacore::types::events::Event;
 use whatsapp_rust::{CacheConfig, Client, TokioRuntime};
 use whatsapp_rust::bot::Bot;
+use whatsapp_rust::http::AnyHttpClient;
 use whatsapp_rust::store::Backend;
 use whatsapp_rust_tokio_transport::TokioWebSocketTransportFactory;
 use whatsapp_rust_ureq_http_client::UreqHttpClient;
@@ -35,12 +36,15 @@ use crate::clients::chat_actions::ChatActionsClient;
 use crate::log::init_logging;
 use crate::backend::SqliteStore;
 use crate::events::types::{
-    EvAppStateSyncFailed, EvArchiveUpdate, EvBusinessStatusUpdate, EvCallEndedElsewhere, EvCallLogHistory, EvCallLogSync, EvChatPresence, EvClearChatUpdate, EvClientExpirationChanged, EvClientOutDated, EvConnectFailure, EvConnected, EvContactNumberChanged, EvContactRemoved, EvContactSyncRequested, EvContactUpdate, EvContactUpdated, EvDeleteChatUpdate, EvDeleteMessageForMeUpdate, EvDeviceListUpdate, EvDirtyState, EvDisableLinkPreviewsUpdate, EvDisappearingModeChanged, EvDisconnected, EvFavoriteStickerUpdate, EvFavoritesUpdate, EvGroupUpdate, EvHistorySync, EvIdentityChange, EvLabelAssociationUpdate, EvLabelEditUpdate, EvLockChatUpdate, EvLoggedOut, EvMarkChatAsReadUpdate, EvMessage, EvMessageLabelAssociationUpdate, EvMexNotification, EvMissedCall, EvMuteUpdate, EvNewsletterLiveUpdate, EvNotification, EvOfflineSyncCompleted, EvOfflineSyncInterrupted, EvOfflineSyncPreview, EvPairError, EvPairSuccess, EvPairingCode, EvPairingCodeError, EvPairingCodeRefresh, EvPairingQrCode, EvPairingQrCodesExhausted, EvPictureUpdate, EvPinUpdate, EvPresence, EvPushNameUpdate, EvQrScannedWithoutMultidevice, EvQuickReplyUpdate, EvReachoutTimelockUpdate, EvReceipt, EvRemoveRecentStickerUpdate, EvSelfPushNameUpdated, EvServerAck, EvStarUpdate, EvStatusPrivacyUpdate, EvStreamError, EvStreamReplaced, EvTemporaryBan, EvUnarchiveChatsSettingUpdate, EvUndecryptableMessage, EvUserAboutUpdate, EvUserStatusMuteUpdate
+    EvAppStateSyncFailed, EvArchiveUpdate, EvBusinessStatusUpdate, EvCallEndedElsewhere, EvCallLogHistory, EvCallLogSync, EvChatAssignmentUpdate, EvChatPresence, EvChatThemeUpdate, EvClearChatUpdate, EvClientExpirationChanged, EvClientOutDated, EvCompanionCodeRequest, EvConnectFailure, EvConnected, EvContactNumberChanged, EvContactRemoved, EvContactSyncRequested, EvContactUpdate, EvContactUpdated, EvDeleteChatUpdate, EvDeleteMessageForMeUpdate, EvDeviceAgentUpdate, EvDeviceListUpdate, EvDirtyState, EvDisableLinkPreviewsUpdate, EvDisappearingModeChanged, EvDisconnected, EvFavoriteStickerUpdate, EvFavoritesUpdate, EvFullHistorySyncOnDemandResponse, EvGroupUpdate, EvHistorySync, EvIdentityChange, EvLabelAssociationUpdate, EvLabelEditUpdate, EvLockChatUpdate, EvLoggedOut, EvMarkChatAsReadUpdate, EvMessage, EvMessageLabelAssociationUpdate, EvMexNotification, EvMissedCall, EvMuteUpdate, EvNewsletterLiveUpdate, EvNoteEditUpdate, EvNotification, EvOfflineSyncCompleted, EvOfflineSyncInterrupted, EvOfflineSyncPreview, EvOwnUsernameUpdate, EvPairError, EvPairSuccess, EvPairingCode, EvPairingCodeError, EvPairingCodeRefresh, EvPairingQrCode, EvPairingQrCodesExhausted, EvPictureUpdate, EvPinUpdate, EvPresence, EvPushNameUpdate, EvQrScannedWithoutMultidevice, EvQuickReplyUpdate, EvReachoutTimelockUpdate, EvReceipt, EvRemoveRecentStickerUpdate, EvScheduledMessagePosted, EvScheduledMessageRevealed, EvSelfPushNameUpdated, EvServerAck, EvStarUpdate, EvStatusPrivacyUpdate, EvStreamError, EvStreamReplaced, EvTemporaryBan, EvUnarchiveChatsSettingUpdate, EvUndecryptableMessage, EvUserAboutUpdate, EvUserStatusMuteUpdate, EvUsernameDelete, EvUsernameSet, EvLabelSublistUpdate
 };
 use crate::exceptions::{EventDispatchError, FailedBuildClient, UnsupportedBackend};
 use crate::events::dispatcher::Dispatcher;
 use super::event_callbacks::EventCallbacks;
 use super::voip::VoipClient;
+use super::scheduled::ScheduledClient;
+use super::chat_themes::ChatThemesClient;
+use super::assignments::AssignmentsClient;
 
 /// Creates a `Py<T>` namespace client that shares the `client_rx` watch channel.
 macro_rules! new_namespace_client {
@@ -66,6 +70,7 @@ pub struct Tryx {
     presence_policy: whatsapp_rust::features::PresencePolicy,
     wanted_pre_key_count: Option<usize>,
     resend_rate_limit: Option<(u32, u32)>,
+    ack_queue_limits: Option<(usize, usize)>,
 }
 
 #[derive(Clone, Copy)]
@@ -76,6 +81,7 @@ struct BotRuntimeConfig {
     presence_policy: whatsapp_rust::features::PresencePolicy,
     wanted_pre_key_count: Option<usize>,
     resend_rate_limit: Option<(u32, u32)>,
+    ack_queue_limits: Option<(usize, usize)>,
 }
 
 impl Tryx {
@@ -108,6 +114,10 @@ impl Tryx {
                 mex_cache: std::sync::OnceLock::new(),
                 bots_cache: std::sync::OnceLock::new(),
                 business_cache: std::sync::OnceLock::new(),
+                quick_replies_cache: std::sync::OnceLock::new(),
+                scheduled: new_namespace_client!(py, client_rx, ScheduledClient),
+                chat_themes: new_namespace_client!(py, client_rx, ChatThemesClient),
+                assignments: new_namespace_client!(py, client_rx, AssignmentsClient),
             },
         )
     }
@@ -123,7 +133,8 @@ impl Tryx {
         ab_props_fetch=true,
         presence_policy="automatic",
         wanted_pre_key_count=None,
-        resend_rate_limit=None
+        resend_rate_limit=None,
+        ack_queue_limits=None
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -135,6 +146,7 @@ impl Tryx {
         presence_policy: &str,
         wanted_pre_key_count: Option<usize>,
         resend_rate_limit: Option<(u32, u32)>,
+        ack_queue_limits: Option<(usize, usize)>,
     ) -> PyResult<Self> {
         init_logging();
         info!("initializing Tryx client");
@@ -191,6 +203,7 @@ impl Tryx {
             presence_policy,
             wanted_pre_key_count,
             resend_rate_limit,
+            ack_queue_limits,
         })
     }
     fn get_client(&self, py: Python<'_>) -> Py<TryxClient> {
@@ -233,6 +246,7 @@ impl Tryx {
             presence_policy: self.presence_policy,
             wanted_pre_key_count: self.wanted_pre_key_count,
             resend_rate_limit: self.resend_rate_limit,
+            ack_queue_limits: self.ack_queue_limits,
         };
         let locals = get_current_locals(py)?;
         if let Some(ref slot) = self.python_store_locals {
@@ -270,6 +284,7 @@ impl Tryx {
             presence_policy: self.presence_policy,
             wanted_pre_key_count: self.wanted_pre_key_count,
             resend_rate_limit: self.resend_rate_limit,
+            ack_queue_limits: self.ack_queue_limits,
         };
         py.detach(move || {
             let rt = pyo3_async_runtimes::tokio::get_runtime();
@@ -437,7 +452,7 @@ impl Tryx {
         let mut builder = Bot::builder()
             .with_backend_arc(backend)
             .with_transport_factory(TokioWebSocketTransportFactory::new())
-            .with_http_client(UreqHttpClient::new())
+            .with_typed_http_client(AnyHttpClient::ureq(UreqHttpClient::new()))
             .with_ab_props_fetch(config.ab_props_fetch)
             .with_presence_policy(config.presence_policy);
         if let Some(cap) = config.signal_cache_max_entries {
@@ -450,6 +465,9 @@ impl Tryx {
         }
         if let Some((burst, refill_per_min)) = config.resend_rate_limit {
             builder = builder.with_resend_rate_limit(burst, refill_per_min);
+        }
+        if let Some((items, bytes)) = config.ack_queue_limits {
+            builder = builder.with_ack_queue_limits(items, bytes);
         }
         let automation = builder
             .on_event_for(&interests, move |event, client| {
@@ -862,6 +880,66 @@ impl Tryx {
                         Event::DirtyState(ev) => {
                             Self::emit_built_event(&tryx_client, &callbacks.dirty_state, locals.as_ref(), "DirtyState", |py| {
                                 Py::new(py, EvDirtyState::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::CompanionCodeRequest(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.companion_code_request, locals.as_ref(), "CompanionCodeRequest", |py| {
+                                Py::new(py, EvCompanionCodeRequest::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::FullHistorySyncOnDemandResponse(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.full_history_sync_on_demand_response, locals.as_ref(), "FullHistorySyncOnDemandResponse", |py| {
+                                Py::new(py, EvFullHistorySyncOnDemandResponse::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::ScheduledMessageRevealed(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.scheduled_message_revealed, locals.as_ref(), "ScheduledMessageRevealed", |py| {
+                                Py::new(py, EvScheduledMessageRevealed::new((**ev).clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::ScheduledMessagePosted(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.scheduled_message_posted, locals.as_ref(), "ScheduledMessagePosted", |py| {
+                                Py::new(py, EvScheduledMessagePosted::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::ChatThemeUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.chat_theme_update, locals.as_ref(), "ChatThemeUpdate", |py| {
+                                Py::new(py, EvChatThemeUpdate::new((**ev).clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::NoteEditUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.note_edit_update, locals.as_ref(), "NoteEditUpdate", |py| {
+                                Py::new(py, EvNoteEditUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::DeviceAgentUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.device_agent_update, locals.as_ref(), "DeviceAgentUpdate", |py| {
+                                Py::new(py, EvDeviceAgentUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::ChatAssignmentUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.chat_assignment_update, locals.as_ref(), "ChatAssignmentUpdate", |py| {
+                                Py::new(py, EvChatAssignmentUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::UsernameSet(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.username_set, locals.as_ref(), "UsernameSet", |py| {
+                                Py::new(py, EvUsernameSet::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::UsernameDelete(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.username_delete, locals.as_ref(), "UsernameDelete", |py| {
+                                Py::new(py, EvUsernameDelete::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::OwnUsernameUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.own_username_update, locals.as_ref(), "OwnUsernameUpdate", |py| {
+                                Py::new(py, EvOwnUsernameUpdate::new(ev.clone())).map(Py::into_any)
+                            }).await;
+                        }
+                        Event::LabelSublistUpdate(ev) => {
+                            Self::emit_built_event(&tryx_client, &callbacks.label_sublist_update, locals.as_ref(), "LabelSublistUpdate", |py| {
+                                Py::new(py, EvLabelSublistUpdate::new(ev.clone())).map(Py::into_any)
                             }).await;
                         }
                         _ => {

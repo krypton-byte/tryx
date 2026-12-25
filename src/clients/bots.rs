@@ -66,4 +66,21 @@ impl BotsClient {
             })
         })
     }
+
+    /// Fetch the Muse / Hatch AI bot profile from AB props, if configured.
+    fn hatch_profile<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let client = require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals::<_, Option<Py<PyDict>>>(py, locals, async move {
+            let Some(profile) = client.bots().hatch_profile().await else {
+                return Ok(None);
+            };
+            Python::attach(|py| {
+                let d = PyDict::new(py);
+                d.set_item("name", profile.name)?;
+                d.set_item("profile_thumb", profile.profile_thumb)?;
+                Ok(Some(d.unbind()))
+            })
+        })
+    }
 }

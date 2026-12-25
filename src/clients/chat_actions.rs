@@ -554,4 +554,27 @@ impl ChatActionsClient {
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
         })
     }
+
+    fn set_keep_chats_archived<'py>(&self, py: Python<'py>, keep: bool) -> PyResult<Bound<'py, PyAny>> {
+        let client = self.get_client()?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals(py, locals, async move {
+            client
+                .app_state_settings()
+                .set_keep_chats_archived(keep)
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            Ok(())
+        })
+    }
+
+    fn link_previews_disabled(&self) -> PyResult<Option<bool>> {
+        let client = self.get_client()?;
+        Ok(client.app_state_settings().link_previews_disabled())
+    }
+
+    fn primary_link_preview_support(&self) -> PyResult<Option<(bool, bool)>> {
+        let client = self.get_client()?;
+        Ok(client.primary_link_preview_support())
+    }
 }
