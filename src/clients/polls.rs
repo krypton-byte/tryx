@@ -48,7 +48,7 @@ impl PollsClient {
 				.create(to_value, name.as_str(), options.as_slice(), selectable_count)
 				.await
 				.map(|created| (created.send_result().message_id.clone().into_string(), created.secret().as_bytes().to_vec()))
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+				.map_err(crate::exceptions::map_wa_error)
 		})
 	}
 
@@ -76,7 +76,7 @@ impl PollsClient {
 				.create_quiz(to_value, name.as_str(), options.as_slice(), correct_index)
 				.await
 				.map(|created| (created.send_result().message_id.clone().into_string(), created.secret().as_bytes().to_vec()))
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+				.map_err(crate::exceptions::map_wa_error)
 		})
 	}
 
@@ -113,7 +113,7 @@ impl PollsClient {
 				)
 				.await
 				.map(|result| result.message_id.into_string())
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+				.map_err(crate::exceptions::map_wa_error)
 		})
 	}
 
@@ -141,7 +141,7 @@ impl PollsClient {
 			&creator.to_string(),
 			&voter.to_string(),
 		)
-		.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+		.map_err(crate::exceptions::map_wa_error)
 	}
 
 	/// Aggregate poll votes without LID/PN fallback (stateless helper).

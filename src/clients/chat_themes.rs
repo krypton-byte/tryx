@@ -1,27 +1,18 @@
 use std::sync::Arc;
 
-use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods};
+use pyo3::{Bound, Py, PyAny, PyResult, Python, pyclass, pymethods};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
 use wacore::types::chat_theme::ChatTheme;
 use whatsapp_rust::Client;
 
+use crate::clients::require_client;
 use crate::exceptions::map_wa_error;
 use crate::types::{JID, PyJidArg, SendResult};
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct ChatThemesClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
-}
-
-impl ChatThemesClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx.borrow().clone().ok_or_else(|| {
-            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(
-                "Client is not running. Call Tryx.run() or Tryx.run_blocking() first.",
-            )
-        })
-    }
 }
 
 #[pymethods]
@@ -34,7 +25,7 @@ impl ChatThemesClient {
         chat: PyJidArg<'py>,
         color_scheme_id: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let chat_jid = chat.into_whatsapp_jid()?;
         let theme = ChatTheme::new(color_scheme_id, None);
         let locals = get_current_locals(py)?;
@@ -59,7 +50,7 @@ impl ChatThemesClient {
 
     /// Clear the shared theme in a chat.
     fn clear<'py>(&self, py: Python<'py>, chat: PyJidArg<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let chat_jid = chat.into_whatsapp_jid()?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Py<SendResult>>(py, locals, async move {
@@ -91,7 +82,7 @@ impl ChatThemesClient {
         color_scheme_id: Option<String>,
         dim_level: Option<f32>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let chat_jid = chat.into_whatsapp_jid()?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Py<SendResult>>(py, locals, async move {

@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
-use pyo3::{Bound, Py, PyAny, PyErr, PyResult, Python, pyclass, pymethods, types::PyBytes};
+use pyo3::{Bound, Py, PyAny, PyResult, Python, pyclass, pymethods, types::PyBytes};
 use pyo3_async_runtimes::tokio::{future_into_py_with_locals, get_current_locals};
 use tokio::sync::watch;
 use waproto::whatsapp as wa;
 use whatsapp_rust::Client;
 use whatsapp_rust::MessageRef;
 
+use crate::clients::require_client;
 use crate::events::proto_cache::decode_py_proto;
 use crate::exceptions::map_wa_error;
 use crate::types::{JID, PyJidArg};
@@ -32,20 +33,12 @@ impl ScheduledSendResult {
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct ScheduledClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
 }
 
 impl ScheduledClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx.borrow().clone().ok_or_else(|| {
-            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(
-                "Client is not running. Call Tryx.run() or Tryx.run_blocking() first.",
-            )
-        })
-    }
-
     fn schedule_wa_message<'py>(
         &self,
         py: Python<'py>,
@@ -53,7 +46,7 @@ impl ScheduledClient {
         message: wa::Message,
         send_at: u64,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Py<ScheduledSendResult>>(py, locals, async move {
             let mut prepared = client
@@ -116,7 +109,7 @@ impl ScheduledClient {
         message_id: String,
         reveal_key_id: String,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let chat_jid = chat.into_whatsapp_jid()?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {

@@ -24,7 +24,7 @@ impl BotsClient {
                 .bots()
                 .list()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let root = PyDict::new(py);
                 root.set_item("version", format!("{:?}", list.version))?;

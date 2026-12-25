@@ -66,7 +66,7 @@ async fn download_from_wa_message(
             "Message does not contain downloadable media (image, video, document, audio, or sticker)",
         ));
     }
-    .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+    .map_err(crate::exceptions::map_wa_error)
 }
 
 /// Helper to stream an `Arc<wa::Message>` directly into a file without buffering in RAM.
@@ -91,7 +91,7 @@ async fn download_wa_message_to_file(
             "Message does not contain downloadable media (image, video, document, audio, or sticker)",
         ));
     };
-    res.map(|_| ()).map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+    res.map(|_| ()).map_err(crate::exceptions::map_wa_error)
 }
 
 /// Reduces the repeated decode-then-download pattern for each media type.
@@ -158,12 +158,9 @@ pub struct TryxClient {
     pub bots_cache: OnceLock<Py<BotsClient>>,
     pub business_cache: OnceLock<Py<BusinessClient>>,
     pub quick_replies_cache: OnceLock<Py<QuickRepliesClient>>,
-    #[pyo3(get)]
-    pub scheduled: Py<ScheduledClient>,
-    #[pyo3(get)]
-    pub chat_themes: Py<ChatThemesClient>,
-    #[pyo3(get)]
-    pub assignments: Py<AssignmentsClient>,
+    pub scheduled_cache: OnceLock<Py<ScheduledClient>>,
+    pub chat_themes_cache: OnceLock<Py<ChatThemesClient>>,
+    pub assignments_cache: OnceLock<Py<AssignmentsClient>>,
 }
 
 impl TryxClient {
@@ -286,6 +283,27 @@ impl TryxClient {
     }
 
     #[getter]
+    fn scheduled(&self, py: Python<'_>) -> PyResult<Py<ScheduledClient>> {
+        Self::get_or_init_subclient(py, &self.scheduled_cache, || ScheduledClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
+    #[getter]
+    fn chat_themes(&self, py: Python<'_>) -> PyResult<Py<ChatThemesClient>> {
+        Self::get_or_init_subclient(py, &self.chat_themes_cache, || ChatThemesClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
+    #[getter]
+    fn assignments(&self, py: Python<'_>) -> PyResult<Py<AssignmentsClient>> {
+        Self::get_or_init_subclient(py, &self.assignments_cache, || AssignmentsClient {
+            client_rx: self.client_rx.clone(),
+        })
+    }
+
+    #[getter]
     fn business(&self, py: Python<'_>) -> PyResult<Py<BusinessClient>> {
         Self::get_or_init_subclient(py, &self.business_cache, || BusinessClient {
             client_rx: self.client_rx.clone(),
@@ -356,7 +374,7 @@ impl TryxClient {
                 }
             };
 
-            let bytes = download.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+            let bytes = download.map_err(crate::exceptions::map_wa_error)?;
             Ok(Python::attach(|py| PyBytes::new(py, &bytes).unbind()))
         })
     }
@@ -382,7 +400,7 @@ impl TryxClient {
             return future_into_py_with_locals(py, locals, async move {
                 let file = tokio::task::spawn_blocking(move || std::fs::File::create(&path))
                     .await
-                    .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?
+                    .map_err(crate::exceptions::map_wa_error)?
                     .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
                 let writer = std::io::BufWriter::new(file);
                 download_wa_message_to_file(&client, &msg_arc, writer, limits).await
@@ -400,7 +418,7 @@ impl TryxClient {
         future_into_py_with_locals(py, locals, async move {
             let file = tokio::task::spawn_blocking(move || std::fs::File::create(&path))
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?
+                .map_err(crate::exceptions::map_wa_error)?
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
             let writer = std::io::BufWriter::new(file);
             let res = match message_type_name.as_str() {
@@ -427,7 +445,7 @@ impl TryxClient {
                     }
                 }
             };
-            res.map(|_| ()).map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+            res.map(|_| ()).map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -440,12 +458,12 @@ impl TryxClient {
         future_into_py_with_locals(py, locals, async move {
             let data = tokio::task::spawn_blocking(move || std::fs::read(&path))
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?
+                .map_err(crate::exceptions::map_wa_error)?
                 .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))?;
             let url = client
                 .upload(data, media_type_enum, UploadOptions::default())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(UploadResponse { inner: url })
         })
     }
@@ -461,11 +479,11 @@ impl TryxClient {
         future_into_py_with_locals::<_, UploadResponse>(py, locals, async move {
             let owned = tokio::task::spawn_blocking(move || data.to_vec())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             let url = client
                 .upload(owned, mtype, UploadOptions::default())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(UploadResponse { inner: url })
         })
     }
@@ -482,7 +500,7 @@ impl TryxClient {
             let send_result = client
                 .send_message(jid, whatsapp_message)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
@@ -552,7 +570,7 @@ impl TryxClient {
             let send_result = client
                 .send_message(chat_jid_value, message)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
@@ -572,7 +590,7 @@ impl TryxClient {
             let upload = client
                 .upload(photo_data, wacore::download::MediaType::Image, UploadOptions::default())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             let mut img = wa::ImageMessage::default();
             img.url = Some(upload.url);
             img.mimetype = Some(mime);
@@ -588,7 +606,7 @@ impl TryxClient {
             let send_result = client
                 .send_message(jid, message)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
@@ -618,7 +636,7 @@ impl TryxClient {
             let upload = client
                 .upload(document_data, wacore::download::MediaType::Document, UploadOptions::default())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             let mut doc = wa::DocumentMessage::default();
             doc.url = Some(upload.url);
@@ -638,7 +656,7 @@ impl TryxClient {
             let send_result = client
                 .send_message(jid, message)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
@@ -668,7 +686,7 @@ impl TryxClient {
             let upload = client
                 .upload(audio_data, wacore::download::MediaType::Audio, UploadOptions::default())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             let mut audio = wa::AudioMessage::default();
             audio.url = Some(upload.url);
@@ -687,7 +705,7 @@ impl TryxClient {
             let send_result = client
                 .send_message(jid, message)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
@@ -718,7 +736,7 @@ impl TryxClient {
             let upload = client
                 .upload(video_data, wacore::download::MediaType::Video, UploadOptions::default())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             let mut video = wa::VideoMessage::default();
             video.url = Some(upload.url);
@@ -738,7 +756,7 @@ impl TryxClient {
             let send_result = client
                 .send_message(jid, message)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
@@ -777,7 +795,7 @@ impl TryxClient {
             let upload = client
                 .upload(sticker_data, wacore::download::MediaType::Sticker, UploadOptions::default())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             let mut sticker = wa::StickerMessage::default();
             sticker.url = Some(upload.url);
@@ -795,7 +813,7 @@ impl TryxClient {
             let send_result = client
                 .send_message(jid, message)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Self::into_send_result(py, send_result))
         })
     }
@@ -831,7 +849,7 @@ impl TryxClient {
             let bytes = client
                 .download(&params, limits)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(Python::attach(|py| PyBytes::new(py, &bytes).unbind()))
         })
     }
@@ -879,7 +897,7 @@ impl TryxClient {
                 .request(&req)
                 .await
                 .map(MediaReuploadResult::from)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

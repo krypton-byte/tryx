@@ -34,7 +34,7 @@ impl BlockingClient {
                 .blocking()
                 .block(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -49,7 +49,7 @@ impl BlockingClient {
                 .blocking()
                 .unblock(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -63,7 +63,7 @@ impl BlockingClient {
                 .blocking()
                 .get_blocklist()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             Python::attach(|py| {
                 result
@@ -87,7 +87,7 @@ impl BlockingClient {
                 .blocking()
                 .is_blocked(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

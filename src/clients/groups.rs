@@ -47,7 +47,7 @@ impl GroupsClient {
                 .groups()
                 .routing_info(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = GroupInfo::from_inner(py, &result)?;
                 Py::new(py, py_result)
@@ -68,7 +68,7 @@ impl GroupsClient {
                 .groups()
                 .list_participating()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -95,7 +95,7 @@ impl GroupsClient {
                 .groups()
                 .fetch_metadata(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = GroupMetadata::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -121,7 +121,7 @@ impl GroupsClient {
                 .groups()
                 .create_group(options_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = CreateGroupResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -147,7 +147,7 @@ impl GroupsClient {
                 .groups()
                 .set_subject(&jid_value, subject_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -175,7 +175,7 @@ impl GroupsClient {
                 .groups()
                 .set_description(&jid_value, description_value, prev.as_deref().into())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -190,7 +190,7 @@ impl GroupsClient {
                 .groups()
                 .leave(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -220,7 +220,7 @@ impl GroupsClient {
                 .groups()
                 .add_participants(&jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -258,7 +258,7 @@ impl GroupsClient {
                 .groups()
                 .remove_participants(&jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -296,7 +296,7 @@ impl GroupsClient {
                 .groups()
                 .promote_participants(&jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -326,7 +326,7 @@ impl GroupsClient {
                 .groups()
                 .demote_participants(&jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -346,7 +346,7 @@ impl GroupsClient {
                 .groups()
                 .get_invite_link(&jid_value, reset)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -365,7 +365,7 @@ impl GroupsClient {
                 .groups()
                 .set_locked(&jid_value, locked)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -385,7 +385,7 @@ impl GroupsClient {
                 .groups()
                 .set_announce(&jid_value, announce)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -405,7 +405,7 @@ impl GroupsClient {
                 .groups()
                 .set_ephemeral(&jid_value, expiration)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -426,7 +426,7 @@ impl GroupsClient {
                 .groups()
                 .set_membership_approval(&jid_value, mode_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -444,7 +444,7 @@ impl GroupsClient {
                 .groups()
                 .join_with_invite_code(code.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = JoinGroupResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -470,7 +470,7 @@ impl GroupsClient {
                 .groups()
                 .join_with_invite_v4(&group_jid_value, code.as_str(), expiration, &admin_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = JoinGroupResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -491,7 +491,7 @@ impl GroupsClient {
                 .groups()
                 .get_invite_info(code.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = GroupMetadata::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -513,7 +513,7 @@ impl GroupsClient {
                 .groups()
                 .get_membership_requests(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -551,7 +551,7 @@ impl GroupsClient {
                 .groups()
                 .approve_membership_requests(&jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -589,7 +589,7 @@ impl GroupsClient {
                 .groups()
                 .reject_membership_requests(&jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -618,7 +618,7 @@ impl GroupsClient {
                 .groups()
                 .set_member_add_mode(&jid_value, mode_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -638,7 +638,7 @@ impl GroupsClient {
                 .groups()
                 .set_no_frequently_forwarded(jid_value, restrict)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -658,7 +658,7 @@ impl GroupsClient {
                 .groups()
                 .set_allow_admin_reports(jid_value, allow)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -678,7 +678,7 @@ impl GroupsClient {
                 .groups()
                 .set_group_history(jid_value, enabled)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -699,7 +699,7 @@ impl GroupsClient {
                 .groups()
                 .set_member_link_mode(&jid_value, mode_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -719,7 +719,7 @@ impl GroupsClient {
                 .groups()
                 .set_limit_sharing(&jid_value, enabled)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -743,7 +743,7 @@ impl GroupsClient {
                 .groups()
                 .cancel_membership_requests(jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -772,7 +772,7 @@ impl GroupsClient {
                 .groups()
                 .revoke_request_code(jid_value, participant_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -792,7 +792,7 @@ impl GroupsClient {
                 .groups()
                 .acknowledge(jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -813,7 +813,7 @@ impl GroupsClient {
                 .set_profile_picture(jid_value, image_data)
                 .await
                 .map(|result| result.id)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -832,7 +832,7 @@ impl GroupsClient {
                 .remove_profile_picture(jid_value)
                 .await
                 .map(|result| result.id)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -851,7 +851,7 @@ impl GroupsClient {
                 .groups()
                 .update_member_label(jid_value, label)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -866,7 +866,7 @@ impl GroupsClient {
                 .groups()
                 .fetch_overviews(&jids_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let overviews = result
                     .into_iter()
@@ -929,7 +929,7 @@ impl GroupsClient {
                     &decoded_messages,
                 )
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let d = pyo3::types::PyDict::new(py);
                 let py_participants = res

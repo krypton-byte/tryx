@@ -38,7 +38,7 @@ impl PresenceClient {
 				.presence()
 				.set(status_value)
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}
@@ -52,7 +52,7 @@ impl PresenceClient {
 				.presence()
 				.set_available()
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}
@@ -66,7 +66,7 @@ impl PresenceClient {
 				.presence()
 				.set_unavailable()
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}
@@ -81,7 +81,7 @@ impl PresenceClient {
 				.presence()
 				.subscribe(&jid_value)
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}
@@ -96,7 +96,7 @@ impl PresenceClient {
 				.presence()
 				.unsubscribe(&jid_value)
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}

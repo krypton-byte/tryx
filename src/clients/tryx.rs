@@ -42,9 +42,6 @@ use crate::exceptions::{EventDispatchError, FailedBuildClient, UnsupportedBacken
 use crate::events::dispatcher::Dispatcher;
 use super::event_callbacks::EventCallbacks;
 use super::voip::VoipClient;
-use super::scheduled::ScheduledClient;
-use super::chat_themes::ChatThemesClient;
-use super::assignments::AssignmentsClient;
 
 /// Creates a `Py<T>` namespace client that shares the `client_rx` watch channel.
 macro_rules! new_namespace_client {
@@ -115,9 +112,9 @@ impl Tryx {
                 bots_cache: std::sync::OnceLock::new(),
                 business_cache: std::sync::OnceLock::new(),
                 quick_replies_cache: std::sync::OnceLock::new(),
-                scheduled: new_namespace_client!(py, client_rx, ScheduledClient),
-                chat_themes: new_namespace_client!(py, client_rx, ChatThemesClient),
-                assignments: new_namespace_client!(py, client_rx, AssignmentsClient),
+                scheduled_cache: std::sync::OnceLock::new(),
+                chat_themes_cache: std::sync::OnceLock::new(),
+                assignments_cache: std::sync::OnceLock::new(),
             },
         )
     }

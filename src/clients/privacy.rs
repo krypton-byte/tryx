@@ -31,7 +31,7 @@ impl PrivacyClient {
             let result = client
                 .fetch_privacy_settings()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             Python::attach(|py| {
                 result
@@ -64,7 +64,7 @@ impl PrivacyClient {
                 .set_privacy_setting(rust_category, rust_value)
                 .await
                 .map(|result| result.dhash)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -89,7 +89,7 @@ impl PrivacyClient {
                 .set_privacy_disallowed_list(rust_category, update_value)
                 .await
                 .map(|result| result.dhash)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -105,7 +105,7 @@ impl PrivacyClient {
             client
                 .set_default_disappearing_mode(duration_seconds)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }

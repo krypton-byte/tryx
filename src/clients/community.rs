@@ -56,7 +56,7 @@ impl CommunityClient {
                 .community()
                 .create(options_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = CreateCommunityResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -78,7 +78,7 @@ impl CommunityClient {
                 .community()
                 .deactivate(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -108,7 +108,7 @@ impl CommunityClient {
                 .community()
                 .link_subgroups(&community_jid_value, subgroup_jid_values.as_slice())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = LinkSubgroupsResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -146,7 +146,7 @@ impl CommunityClient {
                     remove_orphan_members,
                 )
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = UnlinkSubgroupsResult::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -168,7 +168,7 @@ impl CommunityClient {
                 .community()
                 .get_subgroups(&community_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -195,7 +195,7 @@ impl CommunityClient {
                 .community()
                 .get_subgroup_participant_counts(&community_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -221,7 +221,7 @@ impl CommunityClient {
                 .community()
                 .query_linked_group(&community_jid_value, &subgroup_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = GroupMetadata::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -245,7 +245,7 @@ impl CommunityClient {
                 .community()
                 .join_subgroup(&community_jid_value, &subgroup_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_result = GroupMetadata::from_inner(py, result)?;
                 Py::new(py, py_result)
@@ -267,7 +267,7 @@ impl CommunityClient {
                 .community()
                 .get_linked_groups_participants(&community_jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()

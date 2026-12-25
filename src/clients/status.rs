@@ -68,7 +68,7 @@ impl StatusClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -115,7 +115,7 @@ impl StatusClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -164,7 +164,7 @@ impl StatusClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -201,7 +201,7 @@ impl StatusClient {
                 .send_raw(message_value, recipient_values.as_slice(), options_value)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -238,7 +238,7 @@ impl StatusClient {
                 .revoke(msg_id, recipient_values.as_slice(), options_value)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 

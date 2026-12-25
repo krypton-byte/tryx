@@ -64,7 +64,7 @@ impl IncomingCallEvent {
         let client = self.client.clone();
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
-            client.voip().reject(&incoming).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))
+            client.voip().reject(&incoming).await.map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -201,7 +201,7 @@ impl CallHandle {
         let call = self.inner.clone();
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
-            call.stop_video().await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+            call.stop_video().await.map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -232,7 +232,7 @@ impl CallHandle {
         let call = self.inner.clone();
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
-            call.re_request_video_upgrade().await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+            call.re_request_video_upgrade().await.map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -241,7 +241,7 @@ impl CallHandle {
         let call = self.inner.clone();
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
-            call.announce_video_enabled().await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+            call.announce_video_enabled().await.map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -254,7 +254,7 @@ impl CallHandle {
         future_into_py_with_locals(py, locals, async move {
             call.set_video_orientation_value(validated)
                 .await
-                .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -279,42 +279,42 @@ impl CallHandle {
         let call = self.inner.clone();
         let target = target.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move { call.invite_participant(&target).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string())) })
+        future_into_py_with_locals(py, locals, async move { call.invite_participant(&target).await.map_err(crate::exceptions::map_wa_error) })
     }
 
     fn ring_participant<'py>(&self, py: Python<'py>, target: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
         let call = self.inner.clone();
         let target = target.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move { call.ring_participant(&target).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string())) })
+        future_into_py_with_locals(py, locals, async move { call.ring_participant(&target).await.map_err(crate::exceptions::map_wa_error) })
     }
 
     fn start_screen_share<'py>(&self, py: Python<'py>, screen_share_id: Option<u32>) -> PyResult<Bound<'py, PyAny>> {
         let call = self.inner.clone();
         let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move { call.start_screen_share(screen_share_id).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string())) })
+        future_into_py_with_locals(py, locals, async move { call.start_screen_share(screen_share_id).await.map_err(crate::exceptions::map_wa_error) })
     }
 
     fn stop_screen_share<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let call = self.inner.clone();
         let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move { call.stop_screen_share().await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string())) })
+        future_into_py_with_locals(py, locals, async move { call.stop_screen_share().await.map_err(crate::exceptions::map_wa_error) })
     }
 
     fn set_approval_required<'py>(&self, py: Python<'py>, enabled: bool) -> PyResult<Bound<'py, PyAny>> {
         let call = self.inner.clone();
         let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move { call.set_approval_required(enabled).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string())) })
+        future_into_py_with_locals(py, locals, async move { call.set_approval_required(enabled).await.map_err(crate::exceptions::map_wa_error) })
     }
 
     fn admit_waiting_user<'py>(&self, py: Python<'py>, target: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
         let call = self.inner.clone(); let target = target.bind(py).borrow().as_whatsapp_jid(); let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move { call.admit_waiting_user(&target).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string())) })
+        future_into_py_with_locals(py, locals, async move { call.admit_waiting_user(&target).await.map_err(crate::exceptions::map_wa_error) })
     }
 
     fn deny_waiting_user<'py>(&self, py: Python<'py>, target: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
         let call = self.inner.clone(); let target = target.bind(py).borrow().as_whatsapp_jid(); let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move { call.deny_waiting_user(&target).await.map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string())) })
+        future_into_py_with_locals(py, locals, async move { call.deny_waiting_user(&target).await.map_err(crate::exceptions::map_wa_error) })
     }
 }
 

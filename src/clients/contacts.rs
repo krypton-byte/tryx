@@ -42,7 +42,7 @@ impl ContactClient {
                 .get_lid_pn_entry(&jid_value)
                 .await
                 .map(|opt| opt.map(LidPnEntry::from))
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -66,7 +66,7 @@ impl ContactClient {
             let info = client
                 .execute(spec)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             let result = Python::attach(|py| {
                 info.into_iter()
                     .map(|item| Py::new(py, ContactInfo::from(item)))
@@ -87,7 +87,7 @@ impl ContactClient {
             let info = client
                 .execute(spec)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             Python::attach(|py| {
                 let dict = PyDict::new(py);
@@ -123,7 +123,7 @@ impl ContactClient {
                 .contacts()
                 .find_by_username(&username, username_key.as_deref())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
 
             Python::attach(|py| match result {
                 wacore::iq::usync::UsernameLookup::Found(user) => {
@@ -166,7 +166,7 @@ impl ContactClient {
                 .pictures()
                 .lookup(req)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?
+                .map_err(crate::exceptions::map_wa_error)?
                 .into_found()
                 .ok_or(PyErr::new::<pyo3::exceptions::PyValueError, _>(
                     "Profile picture not found",

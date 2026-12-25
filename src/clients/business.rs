@@ -116,7 +116,7 @@ impl BusinessClient {
             let cat = biz
                 .get_catalog(&jid_value, &opts)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let d = PyDict::new(py);
                 let products = cat
@@ -170,7 +170,7 @@ impl BusinessClient {
             let res = biz
                 .get_collections(&jid_value, &opts)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let d = PyDict::new(py);
                 let cols = res
@@ -211,7 +211,7 @@ impl BusinessClient {
                 .business()
                 .get_order(&jid_value, &order_id, &token)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let d = PyDict::new(py);
                 d.set_item("creation_timestamp", order.creation_timestamp)?;
@@ -273,7 +273,7 @@ impl BusinessClient {
                 .business()
                 .update_profile(&update)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -295,7 +295,7 @@ impl BusinessClient {
                     timestamp,
                 })
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -307,44 +307,7 @@ impl BusinessClient {
                 .business()
                 .remove_cover_photo(&id)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
-        })
-    }
-
-    #[pyo3(signature = (id, shortcut, message, keywords=vec![], count=0))]
-    fn set_quick_reply<'py>(
-        &self,
-        py: Python<'py>,
-        id: String,
-        shortcut: String,
-        message: String,
-        keywords: Vec<String>,
-        count: i32,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        let client = require_client(&self.client_rx)?;
-        let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move {
-            client
-                .quick_replies()
-                .set_quick_reply(&id, &shortcut, &message, keywords, count)
-                .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
-        })
-    }
-
-    fn delete_quick_reply<'py>(
-        &self,
-        py: Python<'py>,
-        id: String,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        let client = require_client(&self.client_rx)?;
-        let locals = get_current_locals(py)?;
-        future_into_py_with_locals(py, locals, async move {
-            client
-                .quick_replies()
-                .delete_quick_reply(&id)
-                .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

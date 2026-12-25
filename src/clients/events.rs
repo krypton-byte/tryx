@@ -72,7 +72,7 @@ impl EventsClient {
                 .events()
                 .create(&chat, params)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let dict = PyDict::new(py);
                 dict.set_item("message_id", created.send_result().message_id.clone().into_string())?;
@@ -111,7 +111,7 @@ impl EventsClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

@@ -40,7 +40,7 @@ impl ChatstateClient {
 				.chatstate()
 				.send(&to_value, state_value)
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}
@@ -55,7 +55,7 @@ impl ChatstateClient {
 				.chatstate()
 				.send_composing(&to_value)
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}
@@ -70,7 +70,7 @@ impl ChatstateClient {
 				.chatstate()
 				.send_recording(&to_value)
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}
@@ -85,7 +85,7 @@ impl ChatstateClient {
 				.chatstate()
 				.send_paused(&to_value)
 				.await
-				.map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+				.map_err(crate::exceptions::map_wa_error)?;
 			Ok(())
 		})
 	}

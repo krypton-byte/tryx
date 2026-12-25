@@ -153,7 +153,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .archive_chat(&jid_value, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -174,7 +174,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unarchive_chat(&jid_value, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -189,7 +189,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .pin_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -204,7 +204,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unpin_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -219,7 +219,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .mute_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -239,7 +239,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .mute_chat_until(&jid_value, mute_end_timestamp_ms)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -254,7 +254,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unmute_chat(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -288,7 +288,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .star_message(&target)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -322,7 +322,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .unstar_message(&target)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -344,7 +344,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .mark_chat_as_read(&jid_value, read, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -366,7 +366,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .delete_chat(&jid_value, delete_media, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -402,7 +402,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .delete_message_for_me(&target, delete_media, message_timestamp)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -437,7 +437,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .clear_chat_with_options(&jid_value, opts, parsed_range)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -460,7 +460,7 @@ impl ChatActionsClient {
                 .chat_actions()
                 .save_contact(&jid_value, full_name, first_name, save_on_primary_addressbook)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -487,7 +487,7 @@ impl ChatActionsClient {
                 )
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -513,7 +513,7 @@ impl ChatActionsClient {
             client
                 .revoke_message_raw(chat_jid_value, message_id, revoke_type)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -551,7 +551,7 @@ impl ChatActionsClient {
                 .send_message(chat_jid_value, reaction_message)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 

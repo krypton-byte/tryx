@@ -35,7 +35,7 @@ impl NewsletterClient {
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         future_into_py_with_locals::<_, Py<NewsletterAdminInfo>>(py, locals, async move {
             let value = client.newsletter().get_admin_info(&jid_value).await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| Py::new(py, NewsletterAdminInfo::from_inner(py, value)?))
         })
     }
@@ -46,7 +46,7 @@ impl NewsletterClient {
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         future_into_py_with_locals::<_, Vec<Py<NewsletterFollower>>>(py, locals, async move {
             let values = client.newsletter().get_followers(&jid_value, count).await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| values.into_iter().map(|v| Py::new(py, NewsletterFollower::from_inner(py, v)?)).collect())
         })
     }
@@ -59,7 +59,7 @@ impl NewsletterClient {
                 .newsletter()
                 .list_subscribed()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()
@@ -81,7 +81,7 @@ impl NewsletterClient {
                 .newsletter()
                 .get_metadata(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_item = NewsletterMetadata::from_inner(py, result)?;
                 Py::new(py, py_item)
@@ -102,7 +102,7 @@ impl NewsletterClient {
                 .newsletter()
                 .get_metadata_by_invite(invite_code.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_item = NewsletterMetadata::from_inner(py, result)?;
                 Py::new(py, py_item)
@@ -131,7 +131,7 @@ impl NewsletterClient {
                 .newsletter()
                 .create(name.as_str(), description.as_deref())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_item = NewsletterMetadata::from_inner(py, result)?;
                 Py::new(py, py_item)
@@ -149,7 +149,7 @@ impl NewsletterClient {
                 .newsletter()
                 .join(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_item = NewsletterMetadata::from_inner(py, result)?;
                 Py::new(py, py_item)
@@ -167,7 +167,7 @@ impl NewsletterClient {
                 .newsletter()
                 .leave(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -195,7 +195,7 @@ impl NewsletterClient {
                 .newsletter()
                 .update(&jid_value, name.as_deref(), description.as_deref())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let py_item = NewsletterMetadata::from_inner(py, result)?;
                 Py::new(py, py_item)
@@ -217,7 +217,7 @@ impl NewsletterClient {
                 .newsletter()
                 .subscribe_live_updates(&jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -237,7 +237,7 @@ impl NewsletterClient {
                 .send_message(jid_value, message_value)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -257,7 +257,7 @@ impl NewsletterClient {
                 .newsletter()
                 .send_reaction_raw(&jid_value, server_id, reaction.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -277,7 +277,7 @@ impl NewsletterClient {
                 .newsletter()
                 .set_follower_mute(&jid_value, muted)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -297,7 +297,7 @@ impl NewsletterClient {
                 .newsletter()
                 .set_admin_mute(&jid_value, muted)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -319,7 +319,7 @@ impl NewsletterClient {
                 .newsletter()
                 .edit_message_raw(&jid_value, message_id, message_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -339,7 +339,7 @@ impl NewsletterClient {
                 .newsletter()
                 .revoke_message_raw(&jid_value, message_id)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -361,7 +361,7 @@ impl NewsletterClient {
                 .newsletter()
                 .get_messages(&jid_value, count, before)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 result
                     .into_iter()

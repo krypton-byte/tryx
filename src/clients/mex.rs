@@ -24,7 +24,7 @@ impl MexClient {
                 .mex()
                 .fetch_reachout_timelock()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let d = PyDict::new(py);
                 d.set_item("is_active", state.is_active)?;
@@ -46,7 +46,7 @@ impl MexClient {
                 .mex()
                 .fetch_new_chat_message_capping_info()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 let remaining_quota = info.remaining_quota();
                 let d = PyDict::new(py);
@@ -73,7 +73,7 @@ impl MexClient {
                 .mex()
                 .get_username()
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Python::attach(|py| {
                 own.map(|u| {
                     let d = PyDict::new(py);

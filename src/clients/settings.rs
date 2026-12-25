@@ -91,7 +91,7 @@ impl SettingsClient {
                 .app_state_settings()
                 .set_link_previews_disabled(disabled)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -115,7 +115,7 @@ impl SettingsClient {
                 .resync_app_state(patch_names, resync_mode)
                 .await
                 .map(AppStateResyncReport::from)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

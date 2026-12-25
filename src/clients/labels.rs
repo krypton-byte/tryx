@@ -31,7 +31,7 @@ impl LabelsClient {
                 .labels()
                 .create_label(label_id.as_str(), name.as_str(), color)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -44,7 +44,7 @@ impl LabelsClient {
                 .labels()
                 .delete_label(label_id.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -58,7 +58,7 @@ impl LabelsClient {
                 .labels()
                 .add_chat_label(label_id.as_str(), &jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -72,7 +72,7 @@ impl LabelsClient {
                 .labels()
                 .remove_chat_label(label_id.as_str(), &jid_value)
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -87,7 +87,7 @@ impl LabelsClient {
                 .await
                 .map_err(crate::exceptions::map_wa_error)?;
             serde_json::to_string(&view)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -101,7 +101,7 @@ impl LabelsClient {
                 .await
                 .map_err(crate::exceptions::map_wa_error)?;
             serde_json::to_string(&view)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 

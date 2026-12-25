@@ -51,7 +51,7 @@ impl CommentsClient {
                 .send_text_raw(chat, parent_key, text.as_str())
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -68,7 +68,7 @@ impl CommentsClient {
                 .send_message_raw(chat, parent_key, message_value)
                 .await
                 .map(|result| result.message_id.into_string())
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

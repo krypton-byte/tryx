@@ -35,7 +35,7 @@ impl ProfileClient {
                 .profile()
                 .set_push_name(name.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(match outcome {
                 whatsapp_rust::PushNameOutcome::Synced => "synced".to_string(),
                 whatsapp_rust::PushNameOutcome::SyncPending { .. } => "sync_pending".to_string(),
@@ -52,7 +52,7 @@ impl ProfileClient {
                 .profile()
                 .set_status_text(text.as_str())
                 .await
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))?;
+                .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
         })
     }
@@ -74,7 +74,7 @@ impl ProfileClient {
                 .set_profile_picture(data)
                 .await
                 .map(|result| result.id)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 
@@ -88,7 +88,7 @@ impl ProfileClient {
                 .remove_profile_picture()
                 .await
                 .map(|result| result.id)
-                .map_err(|e| PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(e.to_string()))
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 }

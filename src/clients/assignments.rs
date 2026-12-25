@@ -7,6 +7,7 @@ use wacore::types::events::BusinessAgent;
 use whatsapp_rust::Client;
 use whatsapp_rust::features::ChatAssignmentsReadiness;
 
+use crate::clients::require_client;
 use crate::exceptions::map_wa_error;
 use crate::types::{JID, PyJidArg};
 
@@ -37,25 +38,15 @@ impl From<BusinessAgent> for BusinessAgentInfo {
     }
 }
 
-#[pyclass]
+#[pyclass(frozen)]
 pub struct AssignmentsClient {
     pub client_rx: watch::Receiver<Option<Arc<Client>>>,
-}
-
-impl AssignmentsClient {
-    fn get_client(&self) -> PyResult<Arc<Client>> {
-        self.client_rx.borrow().clone().ok_or_else(|| {
-            PyErr::new::<pyo3::exceptions::PyRuntimeError, _>(
-                "Client is not running. Call Tryx.run() or Tryx.run_blocking() first.",
-            )
-        })
-    }
 }
 
 #[pymethods]
 impl AssignmentsClient {
     fn readiness<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, String>(py, locals, async move {
             let status = client
@@ -71,7 +62,7 @@ impl AssignmentsClient {
     }
 
     fn agents<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Vec<Py<BusinessAgentInfo>>>(py, locals, async move {
             let agents = client
@@ -89,7 +80,7 @@ impl AssignmentsClient {
     }
 
     fn agents_if_complete<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Option<Vec<Py<BusinessAgentInfo>>>>(py, locals, async move {
             let agents = client
@@ -110,7 +101,7 @@ impl AssignmentsClient {
     }
 
     fn assigned_agent<'py>(&self, py: Python<'py>, jid: PyJidArg<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let jid_value = jid.into_whatsapp_jid()?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Option<Py<BusinessAgentInfo>>>(py, locals, async move {
@@ -127,7 +118,7 @@ impl AssignmentsClient {
     }
 
     fn assigned_chats<'py>(&self, py: Python<'py>, agent_id: String) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals::<_, Vec<Py<JID>>>(py, locals, async move {
             let chats = client
@@ -140,7 +131,7 @@ impl AssignmentsClient {
     }
 
     fn assign_chat<'py>(&self, py: Python<'py>, jid: PyJidArg<'py>, agent_id: String) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let jid_value = jid.into_whatsapp_jid()?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
@@ -154,7 +145,7 @@ impl AssignmentsClient {
     }
 
     fn unassign_chat<'py>(&self, py: Python<'py>, jid: PyJidArg<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.get_client()?;
+        let client = require_client(&self.client_rx)?;
         let jid_value = jid.into_whatsapp_jid()?;
         let locals = get_current_locals(py)?;
         future_into_py_with_locals(py, locals, async move {
