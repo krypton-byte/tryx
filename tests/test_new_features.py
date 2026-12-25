@@ -124,6 +124,7 @@ def test_whatsapp_rust_0_9_alignment(tmp_path: Path) -> None:
         EvUsernameDelete,
         EvOwnUsernameUpdate,
     ):
+
         @app.on(ev_cls)
         async def _handler(_c: TryxClient, _e: object) -> None:
             pass
