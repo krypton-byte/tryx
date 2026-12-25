@@ -30,6 +30,21 @@
       show_root_heading: true
       heading_level: 2
 
+::: tryx.exceptions.ServerRejectionError
+    options:
+      show_root_heading: true
+      heading_level: 2
+
+::: tryx.exceptions.TransportUnavailableError
+    options:
+      show_root_heading: true
+      heading_level: 2
+
+::: tryx.exceptions.HttpStatusError
+    options:
+      show_root_heading: true
+      heading_level: 2
+
 ---
 
 Exception hierarchy for Tryx error handling.
@@ -48,6 +63,11 @@ Exception
 │   └── UnsupportedBackendError — (legacy alias)
 └── UnsupportedEventType  — Unknown event class registration
     └── UnsupportedEventTypeError — (legacy alias)
+
+RuntimeError
+├── ServerRejectionError      — Server rejected request (with code/backoff)
+├── TransportUnavailableError — Transport offline or disconnected
+└── HttpStatusError           — CDN/HTTP request returned non-success status
 ```
 
 ## Usage Examples

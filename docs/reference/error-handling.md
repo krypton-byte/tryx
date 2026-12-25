@@ -137,6 +137,12 @@ async def safe_handler(client, event):
                 "error": str(e),
             },
         )
+    except ServerRejectionError as e:
+        logger.warning("server_rejected", extra={"message_id": message_id, "error": str(e)})
+    except TransportUnavailableError as e:
+        logger.warning("transport_offline", extra={"message_id": message_id, "error": str(e)})
+    except HttpStatusError as e:
+        logger.error("http_media_error", extra={"message_id": message_id, "error": str(e)})
     except Exception as e:
         logger.error(
             "handler_error",

@@ -36,6 +36,17 @@ nav:
       - api/presence.md
       - api/privacy.md
       - api/profile.md
+      - api/labels.md
+      - api/comments.md
+      - api/scheduled.md
+      - api/chat-themes.md
+      - api/assignments.md
+      - api/quick-replies.md
+      - api/business.md
+      - api/bots.md
+      - api/mex.md
+      - api/settings.md
+      - api/advanced.md
       - api/voip.md
       - api/events.md
       - api/types.md

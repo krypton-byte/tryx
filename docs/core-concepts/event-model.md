@@ -157,12 +157,24 @@ Track contact and device state:
 | Event | When | Use Case |
 |-------|------|----------|
 | `EvBusinessStatusUpdate` | Business profile changed | Update business info |
+| `EvDeviceAgentUpdate` | Business agent updated | Sync agent directory |
+| `EvChatAssignmentUpdate` | Chat assigned/unassigned | Update agent routing |
+| `EvQuickReplyUpdate` | Quick reply synced | Refresh canned responses |
+
+### Scheduled, Themes & Usernames
+
+| Event | When | Use Case |
+|-------|------|----------|
+| `EvScheduledMessageRevealed` | Scheduled message revealed | Track reveal key/time |
+| `EvScheduledMessagePosted` | Scheduled message posted | Confirm delivery status |
+| `EvChatThemeUpdate` | Shared chat theme updated | Sync theme/wallpaper |
+| `EvUsernameSet` / `EvUsernameDelete` / `EvOwnUsernameUpdate` | Username changed | Update handle cache |
 
 ---
 
 ## Event Payload Pattern
 
-Many events expose a lazy `data` property:
+All client events use `define_lazy_event!` with `OnceLock` caching for their `data` property:
 
 ```python
 @app.on(EvMessage)

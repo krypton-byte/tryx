@@ -106,8 +106,16 @@ The runtime `TryxClient` object exposes several namespaces so the API stays orga
 | `labels` | Label management for chats and messages. |
 | `comments` | Comment-related protocol helpers. |
 | `events` | Event response helpers and event-oriented operations. |
-| `advanced` | Lifecycle waits, diagnostics, and lower-level protocol escape hatches. |
+| `advanced` | Lifecycle waits, diagnostics, PDO history sync, and lower-level protocol escape hatches. |
 | `voip` | Audio and video call management. |
+| `scheduled` | Scheduled messages (`schedule_text`, `schedule_message`, `unschedule`). |
+| `chat_themes` | Shared chat themes and custom wallpaper images. |
+| `assignments` | Business multi-agent chat assignments and offline directory reads. |
+| `quick_replies` | Business quick replies synced via app-state. |
+| `business` | Business catalogs, collections, orders, and profile management. |
+| `bots` | First-party AI bot directory and Muse/Hatch profile lookup. |
+| `mex` | MEX (GraphQL) queries and username management. |
+| `settings` | App-state resynchronization and client settings helpers. |
 
 ## Storage Backends
 

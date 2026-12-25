@@ -106,8 +106,16 @@ asyncio.run(main())
 | `labels` | 聊天和消息标签管理。 |
 | `comments` | 评论相关协议工具。 |
 | `events` | 事件响应和事件相关操作。 |
-| `advanced` | 生命周期等待、诊断和更底层的协议能力。 |
+| `advanced` | 生命周期等待、诊断、PDO 历史同步和更底层的协议能力。 |
 | `voip` | 音频和视频通话管理。 |
+| `scheduled` | 定时消息（`schedule_text`、`schedule_message`、`unschedule`）。 |
+| `chat_themes` | 共享聊天主题和自定义壁纸。 |
+| `assignments` | 商业多客服聊天分配与离线目录读取。 |
+| `quick_replies` | 通过 app-state 同步的商业快捷回复。 |
+| `business` | 商业目录、合集、订单和资料管理。 |
+| `bots` | 官方 AI 机器人目录与 Muse/Hatch 资料查询。 |
+| `mex` | MEX (GraphQL) 查询和用户名管理。 |
+| `settings` | App-state 重新同步与客户端设置工具。 |
 
 ## 存储后端
 

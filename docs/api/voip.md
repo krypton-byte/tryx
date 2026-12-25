@@ -51,4 +51,8 @@ async def on_call(_client, call_event: IncomingCallEvent):
 | `await hangup_local()` | `Awaitable[None]` | Tear down local call media/session |
 | `await wait_ended()` | `Awaitable[None]` | Wait until the call ends |
 | `await start_video(...)` / `await stop_video()` / `await resume_video(...)` | `Awaitable[None]` | Control video mid-call |
+| `await set_video_orientation(orientation)` | `Awaitable[None]` | Set validated video orientation (`0`, `1`, `2`, or `3`) |
+| `media_stats()` | `dict[str, int]` | Snapshot of RTP, SRTP, SFrame, and audio/video frame counters |
 | `await invite_participant(target)` / `await ring_participant(target)` | `Awaitable[None]` | Group call participant controls |
+
+`client.voip.call(..., offer_timeout_secs=...)` and `client.voip.video_call(..., offer_timeout_secs=...)` also accept an optional offer timeout in seconds.

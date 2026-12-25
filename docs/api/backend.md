@@ -82,6 +82,7 @@ class RedisStore(StoreBase):
     - Single-user bots
     - Development and testing
     - Embedded applications
+    - Native Rust PQXDH (Kyber-1024), labels, and business directory support
     - No external dependencies
 
 === "FfiStoreProtocol"
