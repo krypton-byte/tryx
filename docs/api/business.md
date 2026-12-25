@@ -7,4 +7,4 @@
 
 ---
 
-Manage WhatsApp Business catalogs, collections, orders, business profiles, cover photos, and quick replies.
+Manage WhatsApp Business catalogs, collections, orders, business profiles, and cover photos. (For quick replies, see [Quick Replies](quick-replies.md).)
