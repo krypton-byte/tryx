@@ -80,6 +80,18 @@ pub struct EventCallbacks {
     pub clear_chat_update: CallbackList,
     pub user_status_mute_update: CallbackList,
     pub dirty_state: CallbackList,
+    pub companion_code_request: CallbackList,
+    pub full_history_sync_on_demand_response: CallbackList,
+    pub scheduled_message_revealed: CallbackList,
+    pub scheduled_message_posted: CallbackList,
+    pub chat_theme_update: CallbackList,
+    pub note_edit_update: CallbackList,
+    pub device_agent_update: CallbackList,
+    pub chat_assignment_update: CallbackList,
+    pub username_set: CallbackList,
+    pub username_delete: CallbackList,
+    pub own_username_update: CallbackList,
+    pub label_sublist_update: CallbackList,
 }
 
 impl EventCallbacks {
@@ -158,6 +170,18 @@ impl EventCallbacks {
             clear_chat_update: dispatcher.clear_chat_update_handlers(py),
             user_status_mute_update: dispatcher.user_status_mute_update_handlers(py),
             dirty_state: dispatcher.dirty_state_handlers(py),
+            companion_code_request: dispatcher.companion_code_request_handlers(py),
+            full_history_sync_on_demand_response: dispatcher.full_history_sync_on_demand_response_handlers(py),
+            scheduled_message_revealed: dispatcher.scheduled_message_revealed_handlers(py),
+            scheduled_message_posted: dispatcher.scheduled_message_posted_handlers(py),
+            chat_theme_update: dispatcher.chat_theme_update_handlers(py),
+            note_edit_update: dispatcher.note_edit_update_handlers(py),
+            device_agent_update: dispatcher.device_agent_update_handlers(py),
+            chat_assignment_update: dispatcher.chat_assignment_update_handlers(py),
+            username_set: dispatcher.username_set_handlers(py),
+            username_delete: dispatcher.username_delete_handlers(py),
+            own_username_update: dispatcher.own_username_update_handlers(py),
+            label_sublist_update: dispatcher.label_sublist_update_handlers(py),
         }
     }
 
@@ -244,6 +268,18 @@ impl EventCallbacks {
         push_if!(clear_chat_update, EventKind::ClearChatUpdate);
         push_if!(user_status_mute_update, EventKind::UserStatusMuteUpdate);
         push_if!(dirty_state, EventKind::DirtyState);
+        push_if!(companion_code_request, EventKind::CompanionCodeRequest);
+        push_if!(full_history_sync_on_demand_response, EventKind::FullHistorySyncOnDemandResponse);
+        push_if!(scheduled_message_revealed, EventKind::ScheduledMessageRevealed);
+        push_if!(scheduled_message_posted, EventKind::ScheduledMessagePosted);
+        push_if!(chat_theme_update, EventKind::ChatThemeUpdate);
+        push_if!(note_edit_update, EventKind::NoteEditUpdate);
+        push_if!(device_agent_update, EventKind::DeviceAgentUpdate);
+        push_if!(chat_assignment_update, EventKind::ChatAssignmentUpdate);
+        push_if!(username_set, EventKind::UsernameSet);
+        push_if!(username_delete, EventKind::UsernameDelete);
+        push_if!(own_username_update, EventKind::OwnUsernameUpdate);
+        push_if!(label_sublist_update, EventKind::LabelSublistUpdate);
         kinds
     }
 }

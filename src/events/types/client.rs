@@ -694,3 +694,289 @@ define_lazy_event!(
         })
     }
 );
+
+define_lazy_event!(
+    EvCompanionCodeRequest,
+    CompanionCodeRequestData,
+    wacore::types::events::CompanionCodeRequest,
+    {
+        platform: Option<String>,
+        display: Option<String>,
+        timeout_secs: u64
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(CompanionCodeRequestData {
+            platform: ev.platform.as_ref().map(|p| format!("{p:?}")),
+            display: ev.display,
+            timeout_secs: ev.timeout.as_secs(),
+        })
+    }
+);
+
+define_lazy_event!(
+    EvFullHistorySyncOnDemandResponse,
+    FullHistorySyncOnDemandResponseData,
+    wacore::types::events::FullHistorySyncOnDemandResponse,
+    {
+        request_id: Option<String>,
+        stanza_id: Option<String>,
+        response_code: Option<String>
+    },
+    |_py, ev| {
+        Ok::<_, PyErr>(FullHistorySyncOnDemandResponseData {
+            request_id: ev.request_id,
+            stanza_id: ev.stanza_id,
+            response_code: ev.response_code.as_ref().map(|c| format!("{c:?}")),
+        })
+    }
+);
+
+define_lazy_event!(
+    EvScheduledMessageRevealed,
+    ScheduledMessageRevealedData,
+    wacore::types::events::ScheduledMessageRevealed,
+    {
+        reveal_key_id: String,
+        chat: Option<Py<JID>>,
+        scheduled_at: Option<u64>
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(ScheduledMessageRevealedData {
+            reveal_key_id: ev.reveal_key_id.to_string(),
+            chat: ev.chat.map(|j| Py::new(py, JID::from(j))).transpose()?,
+            scheduled_at: ev.scheduled_at,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvScheduledMessagePosted,
+    ScheduledMessagePostedData,
+    wacore::types::events::ScheduledMessagePosted,
+    {
+        reveal_key_id: String,
+        status: String,
+        was_posted: bool
+    },
+    |_py, ev| {
+        let was_posted = ev.was_posted();
+        Ok::<_, PyErr>(ScheduledMessagePostedData {
+            reveal_key_id: ev.reveal_key_id.to_string(),
+            status: ev.status.to_string(),
+            was_posted,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvChatThemeUpdate,
+    ChatThemeUpdateData,
+    wacore::types::events::ChatThemeUpdate,
+    {
+        chat: Py<JID>,
+        sender: Py<JID>,
+        message_id: String,
+        timestamp: Py<PyDateTime>,
+        setting_timestamp_ms: Option<i64>,
+        clear_theme: bool,
+        is_from_me: bool,
+        theme_json: Option<String>
+    },
+    |py, ev| {
+        let theme_json = ev.theme.as_ref().and_then(|t| serde_json::to_string(t).ok());
+        Ok::<_, PyErr>(ChatThemeUpdateData {
+            chat: Py::new(py, JID::from(ev.chat))?,
+            sender: Py::new(py, JID::from(ev.sender))?,
+            message_id: ev.message_id.to_string(),
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            setting_timestamp_ms: ev.setting_timestamp_ms,
+            clear_theme: ev.clear_theme,
+            is_from_me: ev.is_from_me,
+            theme_json,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvNoteEditUpdate,
+    NoteEditUpdateData,
+    wacore::types::events::NoteEditUpdate,
+    {
+        id: String,
+        timestamp: Py<PyDateTime>,
+        action_timestamp: Option<Py<PyDateTime>>,
+        from_full_sync: bool,
+        action: Py<PyAny>
+    },
+    |py, ev| {
+        let proto_type = crate::events::proto_cache::proto_note_edit_action(py)?;
+        let bytes = ev.action.encode_to_vec();
+        let action = from_string_to_python_proto(py, proto_type, &bytes)?;
+        Ok::<_, PyErr>(NoteEditUpdateData {
+            id: ev.id,
+            timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
+            action_timestamp: ev
+                .action_timestamp
+                .map(|t| timestamp_to_py_datetime(py, t))
+                .transpose()?,
+            from_full_sync: ev.from_full_sync,
+            action,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvDeviceAgentUpdate,
+    DeviceAgentUpdateData,
+    wacore::types::events::DeviceAgentUpdate,
+    {
+        agent_id: String,
+        agent_name: Option<String>,
+        device_id: Option<i32>,
+        deleted: bool,
+        is_me: bool,
+        from_full_sync: bool
+    },
+    |_py, ev| {
+        let (agent_name, device_id, deleted, is_me) = match ev.agent {
+            Some(a) => (Some(a.name), a.device_id, a.deleted, a.is_me),
+            None => (None, None, false, false),
+        };
+        Ok::<_, PyErr>(DeviceAgentUpdateData {
+            agent_id: ev.agent_id,
+            agent_name,
+            device_id,
+            deleted,
+            is_me,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvChatAssignmentUpdate,
+    ChatAssignmentUpdateData,
+    wacore::types::events::ChatAssignmentUpdate,
+    {
+        chat_jid: Py<JID>,
+        agent_id: Option<String>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(ChatAssignmentUpdateData {
+            chat_jid: Py::new(py, JID::from(ev.chat_jid))?,
+            agent_id: ev.agent_id,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvUsernameSet,
+    UsernameSetData,
+    wacore::types::events::UsernameSet,
+    {
+        lid: Py<JID>,
+        username: String,
+        from_: Option<Py<JID>>,
+        stanza_id: Option<String>,
+        offline: Option<String>
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(UsernameSetData {
+            lid: Py::new(py, JID::from(ev.lid))?,
+            username: ev.username,
+            from_: ev.from.map(|j| Py::new(py, JID::from(j))).transpose()?,
+            stanza_id: ev.stanza_id,
+            offline: ev.offline,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvUsernameDelete,
+    UsernameDeleteData,
+    wacore::types::events::UsernameDelete,
+    {
+        lid: Py<JID>,
+        display_name: Option<String>,
+        from_: Option<Py<JID>>,
+        stanza_id: Option<String>,
+        offline: Option<String>
+    },
+    |py, ev| {
+        Ok::<_, PyErr>(UsernameDeleteData {
+            lid: Py::new(py, JID::from(ev.lid))?,
+            display_name: ev.display_name,
+            from_: ev.from.map(|j| Py::new(py, JID::from(j))).transpose()?,
+            stanza_id: ev.stanza_id,
+            offline: ev.offline,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvOwnUsernameUpdate,
+    OwnUsernameUpdateData,
+    wacore::types::events::OwnUsernameUpdate,
+    {
+        lid: Py<JID>,
+        username: Option<String>,
+        state: Option<String>,
+        key: Option<String>,
+        context: Option<String>,
+        from_: Option<Py<JID>>,
+        stanza_id: Option<String>,
+        offline: Option<String>
+    },
+    |py, ev| {
+        let (username, state, key, context) = match ev.info {
+            Some(i) => (i.username, i.state, i.key, i.context),
+            None => (None, None, None, None),
+        };
+        Ok::<_, PyErr>(OwnUsernameUpdateData {
+            lid: Py::new(py, JID::from(ev.lid))?,
+            username,
+            state,
+            key,
+            context,
+            from_: ev.from.map(|j| Py::new(py, JID::from(j))).transpose()?,
+            stanza_id: ev.stanza_id,
+            offline: ev.offline,
+        })
+    }
+);
+
+define_lazy_event!(
+    EvLabelSublistUpdate,
+    LabelSublistUpdateData,
+    wacore::types::events::LabelSublistUpdate,
+    {
+        predefined_id: i32,
+        chat_jid: Py<JID>,
+        change: String,
+        sub_list_id: Option<i32>,
+        action_timestamp: Option<Py<PyDateTime>>,
+        from_full_sync: bool
+    },
+    |py, ev| {
+        let (change, sub_list_id) = match ev.change {
+            wacore::types::events::LabelSublistChange::Upsert { sub_list_id } => {
+                ("upsert".to_string(), Some(sub_list_id))
+            }
+            wacore::types::events::LabelSublistChange::Remove => ("remove".to_string(), None),
+            _ => ("unknown".to_string(), None),
+        };
+        Ok::<_, PyErr>(LabelSublistUpdateData {
+            predefined_id: ev.predefined_id,
+            chat_jid: Py::new(py, JID::from(ev.chat_jid))?,
+            change,
+            sub_list_id,
+            action_timestamp: ev
+                .action_timestamp
+                .map(|t| timestamp_to_py_datetime(py, t))
+                .transpose()?,
+            from_full_sync: ev.from_full_sync,
+        })
+    }
+);

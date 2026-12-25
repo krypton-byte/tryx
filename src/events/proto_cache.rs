@@ -14,6 +14,7 @@ static DELETE_MESSAGE_FOR_ME_ACTION_PROTO: PyOnceLock<Py<PyType>> = PyOnceLock::
 static MESSAGE_KEY_PROTO: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static SYNC_ACTION_MESSAGE_RANGE_PROTO: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 static VERIFIED_NAME_CERTIFICATE_PROTO: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+static NOTE_EDIT_ACTION_PROTO: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
 fn import_proto_type(py: Python<'_>, attr: &str) -> PyResult<Py<PyType>> {
     let module = py.import("tryx.waproto.whatsapp_pb2")?;
@@ -75,6 +76,10 @@ pub fn proto_sync_action_message_range(py: Python<'_>) -> PyResult<&'static Py<P
 
 pub fn proto_verified_name_certificate(py: Python<'_>) -> PyResult<&'static Py<PyType>> {
     cached_proto_type(py, &VERIFIED_NAME_CERTIFICATE_PROTO, "VerifiedNameCertificate")
+}
+
+pub fn proto_note_edit_action(py: Python<'_>) -> PyResult<&'static Py<PyType>> {
+    cached_proto_type(py, &NOTE_EDIT_ACTION_PROTO, "NoteEditAction")
 }
 
 /// Serialize a Python protobuf object and decode directly from the borrowed `PyBytes` buffer

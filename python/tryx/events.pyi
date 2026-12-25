@@ -1301,3 +1301,133 @@ class DirtyStateData:
 class EvDirtyState:
     @property
     def data(self) -> DirtyStateData: ...
+
+class CompanionCodeRequestData:
+    platform: str | None
+    display: str | None
+    timeout_secs: int
+
+class EvCompanionCodeRequest:
+    @property
+    def data(self) -> CompanionCodeRequestData: ...
+
+class FullHistorySyncOnDemandResponseData:
+    request_id: str | None
+    stanza_id: str | None
+    response_code: str | None
+
+class EvFullHistorySyncOnDemandResponse:
+    @property
+    def data(self) -> FullHistorySyncOnDemandResponseData: ...
+
+class ScheduledMessageRevealedData:
+    reveal_key_id: str
+    chat: JID | None
+    scheduled_at: int | None
+
+class EvScheduledMessageRevealed:
+    @property
+    def data(self) -> ScheduledMessageRevealedData: ...
+
+class ScheduledMessagePostedData:
+    reveal_key_id: str
+    status: str
+    was_posted: bool
+
+class EvScheduledMessagePosted:
+    @property
+    def data(self) -> ScheduledMessagePostedData: ...
+
+class ChatThemeUpdateData:
+    chat: JID
+    sender: JID
+    message_id: str
+    timestamp: datetime
+    setting_timestamp_ms: int | None
+    clear_theme: bool
+    is_from_me: bool
+    theme_json: str | None
+
+class EvChatThemeUpdate:
+    @property
+    def data(self) -> ChatThemeUpdateData: ...
+
+class NoteEditUpdateData:
+    id: str
+    timestamp: datetime
+    action_timestamp: datetime | None
+    from_full_sync: bool
+    action: object
+
+class EvNoteEditUpdate:
+    @property
+    def data(self) -> NoteEditUpdateData: ...
+
+class DeviceAgentUpdateData:
+    agent_id: str
+    agent_name: str | None
+    device_id: int | None
+    deleted: bool
+    is_me: bool
+    from_full_sync: bool
+
+class EvDeviceAgentUpdate:
+    @property
+    def data(self) -> DeviceAgentUpdateData: ...
+
+class ChatAssignmentUpdateData:
+    chat_jid: JID
+    agent_id: str | None
+    from_full_sync: bool
+
+class EvChatAssignmentUpdate:
+    @property
+    def data(self) -> ChatAssignmentUpdateData: ...
+
+class UsernameSetData:
+    lid: JID
+    username: str
+    from_: JID | None
+    stanza_id: str | None
+    offline: str | None
+
+class EvUsernameSet:
+    @property
+    def data(self) -> UsernameSetData: ...
+
+class UsernameDeleteData:
+    lid: JID
+    display_name: str | None
+    from_: JID | None
+    stanza_id: str | None
+    offline: str | None
+
+class EvUsernameDelete:
+    @property
+    def data(self) -> UsernameDeleteData: ...
+
+class OwnUsernameUpdateData:
+    lid: JID
+    username: str | None
+    state: str | None
+    key: str | None
+    context: str | None
+    from_: JID | None
+    stanza_id: str | None
+    offline: str | None
+
+class EvOwnUsernameUpdate:
+    @property
+    def data(self) -> OwnUsernameUpdateData: ...
+
+class LabelSublistUpdateData:
+    predefined_id: int
+    chat_jid: JID
+    change: str
+    sub_list_id: int | None
+    action_timestamp: datetime | None
+    from_full_sync: bool
+
+class EvLabelSublistUpdate:
+    @property
+    def data(self) -> LabelSublistUpdateData: ...

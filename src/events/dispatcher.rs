@@ -75,6 +75,18 @@ use super::types::{
     EvServerAck,
     EvAppStateSyncFailed,
     EvMexNotification,
+    EvCompanionCodeRequest,
+    EvFullHistorySyncOnDemandResponse,
+    EvScheduledMessageRevealed,
+    EvScheduledMessagePosted,
+    EvChatThemeUpdate,
+    EvNoteEditUpdate,
+    EvDeviceAgentUpdate,
+    EvChatAssignmentUpdate,
+    EvUsernameSet,
+    EvUsernameDelete,
+    EvOwnUsernameUpdate,
+    EvLabelSublistUpdate,
 };
 use crate::exceptions::UnsupportedEventType;
 
@@ -272,4 +284,16 @@ define_dispatcher! {
     clear_chat_update,               ClearChatUpdate,               "clear_chat_update",              EvClearChatUpdate,               "clear chat update",              clear_chat_update_handlers;
     user_status_mute_update,         UserStatusMuteUpdate,          "user_status_mute_update",        EvUserStatusMuteUpdate,          "user status mute update",        user_status_mute_update_handlers;
     dirty_state,                     DirtyState,                    "dirty_state",                    EvDirtyState,                    "dirty state",                    dirty_state_handlers;
+    companion_code_request,          CompanionCodeRequest,          "companion_code_request",         EvCompanionCodeRequest,          "companion code request",         companion_code_request_handlers;
+    full_history_sync_on_demand_response, FullHistorySyncOnDemandResponse, "full_history_sync_on_demand_response", EvFullHistorySyncOnDemandResponse, "full history sync on demand response", full_history_sync_on_demand_response_handlers;
+    scheduled_message_revealed,      ScheduledMessageRevealed,      "scheduled_message_revealed",     EvScheduledMessageRevealed,      "scheduled message revealed",     scheduled_message_revealed_handlers;
+    scheduled_message_posted,        ScheduledMessagePosted,        "scheduled_message_posted",       EvScheduledMessagePosted,        "scheduled message posted",       scheduled_message_posted_handlers;
+    chat_theme_update,               ChatThemeUpdate,               "chat_theme_update",              EvChatThemeUpdate,               "chat theme update",              chat_theme_update_handlers;
+    note_edit_update,                NoteEditUpdate,                "note_edit_update",               EvNoteEditUpdate,                "note edit update",               note_edit_update_handlers;
+    device_agent_update,             DeviceAgentUpdate,             "device_agent_update",            EvDeviceAgentUpdate,             "device agent update",            device_agent_update_handlers;
+    chat_assignment_update,          ChatAssignmentUpdate,          "chat_assignment_update",         EvChatAssignmentUpdate,          "chat assignment update",         chat_assignment_update_handlers;
+    username_set,                    UsernameSet,                   "username_set",                   EvUsernameSet,                   "username set",                   username_set_handlers;
+    username_delete,                 UsernameDelete,                "username_delete",                EvUsernameDelete,                "username delete",                username_delete_handlers;
+    own_username_update,             OwnUsernameUpdate,             "own_username_update",            EvOwnUsernameUpdate,             "own username update",            own_username_update_handlers;
+    label_sublist_update,            LabelSublistUpdate,            "label_sublist_update",           EvLabelSublistUpdate,            "label sublist update",           label_sublist_update_handlers;
 }
