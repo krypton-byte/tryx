@@ -172,15 +172,17 @@ impl ChatActionsClient {
         })
     }
 
-    fn pin_chat<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (jid, message_range = None))]
+    fn pin_chat<'py>(&self, py: Python<'py>, jid: Py<JID>, message_range: Option<Py<PyAny>>) -> PyResult<Bound<'py, PyAny>> {
         let client = crate::clients::require_client(&self.client_rx)?;
         let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
         let locals = get_current_locals(py)?;
+        let parsed_range = Self::decode_sync_action_message_range(py, message_range)?;
 
         future_into_py_with_locals(py, locals, async move {
             client
                 .chat_actions()
-                .pin_chat(&jid_value)
+                .pin_chat_with_range(&jid_value, parsed_range)
                 .await
                 .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
@@ -199,6 +201,16 @@ impl ChatActionsClient {
                 .await
                 .map_err(crate::exceptions::map_wa_error)?;
             Ok(())
+        })
+    }
+
+    /// Replace favorite chats in display order; an empty list clears them.
+    fn set_favorites<'py>(&self, py: Python<'py>, chats: Vec<Py<JID>>) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let chats: Vec<_> = chats.iter().map(|j| j.bind(py).borrow().as_whatsapp_jid()).collect();
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals(py, locals, async move {
+            client.chat_actions().set_favorites(&chats).await.map_err(crate::exceptions::map_wa_error)
         })
     }
 

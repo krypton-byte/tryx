@@ -184,6 +184,12 @@ class MsgMetaInfo:
             Version integer or ``None``.
         """
         ...
+    @property
+    def reporting_validation_policy(self) -> str | None:
+        """
+        Server policy for a missing/invalid reporting token (verbatim), or ``None``.
+        """
+        ...
 
 class DeviceSentMeta:
     """Metadata used for device-sent message synchronization."""

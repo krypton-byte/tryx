@@ -14,7 +14,9 @@ use wacore::store::traits::{
     AppStateSyncKey, AppSyncStore, DeviceListRecord, DeviceStore, LidPnMappingEntry,
     MsgSecretEntry, MsgSecretStore, ProtocolStore, SignalStore, StoredMessageSecret, TcTokenEntry,
 };
-use wacore_appstate::processor::AppStateMutationMAC;
+use wacore_appstate::processor::{AppStateIndexMac, AppStateMutationMAC, AppStateValueMac};
+use wacore::store::traits::PreKeyUploadState;
+use wacore::types::byte_roles::{AppStateKeyId, IdentityKeyBytes, TcToken};
 
 fn make_err(msg: impl ToString) -> StoreError {
     StoreError::Io(std::io::Error::other(msg.to_string()))
@@ -336,7 +338,7 @@ impl ProtocolStore for PythonStore {
 
     async fn touch_tc_token_sender_timestamp(&self, jid: &str, sender_timestamp: i64) -> StoreResult<()> {
         let mut entry = self.get_tc_token(jid).await?.unwrap_or(TcTokenEntry {
-            token: Vec::new(),
+            token: TcToken::default(),
             token_timestamp: 0,
             sender_timestamp: None,
         });
@@ -344,14 +346,14 @@ impl ProtocolStore for PythonStore {
         self.put_tc_token(jid, &entry).await
     }
 
-    async fn store_received_tc_token(&self, jid: &str, token: &[u8], token_timestamp: i64) -> StoreResult<()> {
+    async fn store_received_tc_token(&self, jid: &str, token: &TcToken, token_timestamp: i64) -> StoreResult<()> {
         let mut entry = self.get_tc_token(jid).await?.unwrap_or(TcTokenEntry {
-            token: Vec::new(),
+            token: TcToken::default(),
             token_timestamp: 0,
             sender_timestamp: None,
         });
         if entry.token.is_empty() || token_timestamp >= entry.token_timestamp {
-            entry.token = token.to_vec();
+            entry.token = token.clone();
             entry.token_timestamp = token_timestamp;
             self.put_tc_token(jid, &entry).await?;
         }
@@ -388,9 +390,9 @@ impl ProtocolStore for PythonStore {
 
 #[async_trait]
 impl AppSyncStore for PythonStore {
-    async fn get_sync_key(&self, key_id: &[u8]) -> StoreResult<Option<AppStateSyncKey>> {
+    async fn get_sync_key(&self, key_id: &AppStateKeyId) -> StoreResult<Option<AppStateSyncKey>> {
         let res = self
-            .call_kw("get_sync_key", |py, kw| kw.set_item("key_id", PyBytes::new(py, key_id)))
+            .call_kw("get_sync_key", |py, kw| kw.set_item("key_id", PyBytes::new(py, key_id.as_slice())))
             .await?;
         Python::attach(|py| extract_json_opt(py, &res))
     }
@@ -403,7 +405,7 @@ impl AppSyncStore for PythonStore {
         &self,
         name: &str,
         state: HashState,
-        removed_index_macs: &[Vec<u8>],
+        removed_index_macs: &[AppStateIndexMac],
         added: &[AppStateMutationMAC],
     ) -> StoreResult<()> {
         if !removed_index_macs.is_empty() {
@@ -440,10 +442,10 @@ impl AppSyncStore for PythonStore {
         self.set_version(name, state).await
     }
 
-    async fn set_sync_key(&self, key_id: &[u8], key: AppStateSyncKey) -> StoreResult<()> {
+    async fn set_sync_key(&self, key_id: &AppStateKeyId, key: AppStateSyncKey) -> StoreResult<()> {
         let key_c = serde_json::to_vec(&key).map_err(make_err)?;
         self.call_kw("set_sync_key", |py, kw| {
-            kw.set_item("key_id", PyBytes::new(py, key_id))?;
+            kw.set_item("key_id", PyBytes::new(py, key_id.as_slice()))?;
             kw.set_item("key", PyBytes::new(py, &key_c))
         })
         .await?;
@@ -487,18 +489,18 @@ impl AppSyncStore for PythonStore {
         Ok(())
     }
 
-    async fn get_mutation_mac(&self, name: &str, index_mac: &[u8]) -> StoreResult<Option<Vec<u8>>> {
+    async fn get_mutation_mac(&self, name: &str, index_mac: &AppStateIndexMac) -> StoreResult<Option<AppStateValueMac>> {
         let res = self
             .call_kw("get_mutation_mac", |py, kw| {
                 kw.set_item("name", name)?;
-                kw.set_item("index_mac", PyBytes::new(py, index_mac))
+                kw.set_item("index_mac", PyBytes::new(py, index_mac.as_ref()))
             })
             .await?;
-        Python::attach(|py| extract_bytes_opt(py, &res))
+        Python::attach(|py| extract_bytes_opt(py, &res)).map(|v| v.map(AppStateValueMac::from))
     }
 
-    async fn delete_mutation_macs(&self, name: &str, index_macs: &[Vec<u8>]) -> StoreResult<()> {
-        let index_macs_c = serde_json::to_vec(&index_macs).map_err(make_err)?;
+    async fn delete_mutation_macs(&self, name: &str, index_macs: &[AppStateIndexMac]) -> StoreResult<()> {
+        let index_macs_c = serde_json::to_vec(&index_macs.iter().map(AsRef::as_ref).collect::<Vec<&[u8]>>()).map_err(make_err)?;
         self.call_kw("delete_mutation_macs", |py, kw| {
             kw.set_item("name", name)?;
             kw.set_item("index_macs", PyBytes::new(py, &index_macs_c))
@@ -507,18 +509,18 @@ impl AppSyncStore for PythonStore {
         Ok(())
     }
 
-    async fn get_latest_sync_key_id(&self) -> StoreResult<Option<Vec<u8>>> {
+    async fn get_latest_sync_key_id(&self) -> StoreResult<Option<AppStateKeyId>> {
         let res = self.call0("get_latest_sync_key_id").await?;
-        Python::attach(|py| extract_bytes_opt(py, &res))
+        Python::attach(|py| extract_bytes_opt(py, &res)).map(|v| v.map(AppStateKeyId::from_vec))
     }
 }
 
 #[async_trait]
 impl SignalStore for PythonStore {
-    async fn put_identity(&self, address: &str, key: [u8; 32]) -> StoreResult<()> {
+    async fn put_identity(&self, address: &str, key: IdentityKeyBytes) -> StoreResult<()> {
         self.call_kw("put_identity", |py, kw| {
             kw.set_item("address", address)?;
-            kw.set_item("key", PyBytes::new(py, &key))
+            kw.set_item("key", PyBytes::new(py, key.as_slice()))
         })
         .await?;
         Ok(())
@@ -528,7 +530,7 @@ impl SignalStore for PythonStore {
         Ok(())
     }
 
-    async fn load_identity(&self, address: &str) -> StoreResult<Option<[u8; 32]>> {
+    async fn load_identity(&self, address: &str) -> StoreResult<Option<IdentityKeyBytes>> {
         let res = self
             .call_kw("load_identity", |_py, kw| kw.set_item("address", address))
             .await?;
@@ -537,7 +539,7 @@ impl SignalStore for PythonStore {
             if bound.is_none() {
                 return Ok(None);
             }
-            let slice_res: StoreResult<[u8; 32]> = if let Ok(py_bytes) = bound.cast::<PyBytes>() {
+            let slice_res: StoreResult<IdentityKeyBytes> = if let Ok(py_bytes) = bound.cast::<PyBytes>() {
                 py_bytes.as_bytes().try_into().map_err(|_| make_err("identity key must be 32 bytes"))
             } else {
                 let v = bound.extract::<Vec<u8>>().map_err(make_err)?;
@@ -575,11 +577,11 @@ impl SignalStore for PythonStore {
         Ok(())
     }
 
-    async fn store_prekey(&self, id: u32, record: &[u8], uploaded: bool) -> StoreResult<()> {
+    async fn store_prekey(&self, id: u32, record: &[u8], uploaded: PreKeyUploadState) -> StoreResult<()> {
         self.call_kw("store_prekey", |py, kw| {
             kw.set_item("id", id)?;
             kw.set_item("record", PyBytes::new(py, record))?;
-            kw.set_item("uploaded", uploaded)
+            kw.set_item("uploaded", uploaded.is_uploaded())
         })
         .await?;
         Ok(())
@@ -665,7 +667,12 @@ impl MsgSecretStore for PythonStore {
         Python::attach(|py| res.bind(py).extract::<usize>().map_err(make_err))
     }
 
-    async fn get_msg_secret(&self, chat: &str, sender: &str, msg_id: &str) -> StoreResult<Option<Vec<u8>>> {
+    async fn get_stored_msg_secret(
+        &self,
+        chat: &str,
+        sender: &str,
+        msg_id: &str,
+    ) -> StoreResult<Option<StoredMessageSecret>> {
         let res = self
             .call_kw("get_msg_secret", |_py, kw| {
                 kw.set_item("chat", chat)?;
@@ -673,16 +680,7 @@ impl MsgSecretStore for PythonStore {
                 kw.set_item("msg_id", msg_id)
             })
             .await?;
-        Python::attach(|py| extract_bytes_opt(py, &res))
-    }
-
-    async fn get_stored_msg_secret(
-        &self,
-        chat: &str,
-        sender: &str,
-        msg_id: &str,
-    ) -> StoreResult<Option<StoredMessageSecret>> {
-        match self.get_msg_secret(chat, sender, msg_id).await? {
+        match Python::attach(|py| extract_bytes_opt(py, &res))? {
             Some(bytes) => StoredMessageSecret::from_stored_bytes(&bytes, 0).map(Some),
             None => Ok(None),
         }

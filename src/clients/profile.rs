@@ -62,7 +62,7 @@ impl ProfileClient {
         future_into_py_with_locals::<_, String>(py, locals, async move {
             client
                 .profile()
-                .set_profile_picture(data)
+                .set_profile_picture(data.into())
                 .await
                 .map(|result| result.id)
                 .map_err(crate::exceptions::map_wa_error)

@@ -110,7 +110,7 @@ impl EvPinUpdate {
         if let Some(data) = self.data_cached.get() {
             Ok(data.clone_ref(py))
         } else {
-            let new_data = PinUpdateData::new(py, self.inner.jid.clone(), self.inner.timestamp, (*self.inner.action).clone(), self.inner.from_full_sync)?;
+            let new_data = PinUpdateData::new(py, self.inner.jid.clone(), self.inner.timestamp, (*self.inner.action).clone(), self.inner.sync_origin.is_full_sync())?;
             let py_data = Py::new(py, new_data)?;
             self.data_cached.set(py_data.clone_ref(py)).ok();
             Ok(py_data)
@@ -177,7 +177,7 @@ impl EvMuteUpdate {
         if let Some(data) = self.data_cached.get() {
             Ok(data.clone_ref(py))
         } else {
-            let new_data = MuteUpdateData::new(py, self.inner.jid.clone().into(), self.inner.timestamp, (*self.inner.action).clone(), self.inner.from_full_sync)?;
+            let new_data = MuteUpdateData::new(py, self.inner.jid.clone().into(), self.inner.timestamp, (*self.inner.action).clone(), self.inner.sync_origin.is_full_sync())?;
             let py_data = Py::new(py, new_data)?;
             self.data_cached.set(py_data.clone_ref(py)).ok();
             Ok(py_data)
@@ -249,7 +249,7 @@ impl EvMarkChatAsReadUpdate {
         if let Some(data) = self.data_cached.get() {
             Ok(data.clone_ref(py))
         } else {
-            let new_data = MarkChatAsReadUpdateData::new(py, JID::from(self.inner.jid.clone()), self.inner.timestamp, (*self.inner.action).clone(), self.inner.from_full_sync)?;
+            let new_data = MarkChatAsReadUpdateData::new(py, JID::from(self.inner.jid.clone()), self.inner.timestamp, (*self.inner.action).clone(), self.inner.sync_origin.is_full_sync())?;
             let py_data = Py::new(py, new_data)?;
             self.data_cached.set(py_data.clone_ref(py)).ok();
             Ok(py_data)

@@ -120,7 +120,7 @@ impl GroupParticipantOptions {
                     .as_ref()
                     .map(|pn| pn.bind(py).borrow().as_whatsapp_jid()),
             )
-            .maybe_privacy(self.privacy.clone())
+            .maybe_privacy(self.privacy.clone().map(Into::into))
             .build()
     }
 }
@@ -147,6 +147,13 @@ pub struct CreateGroupOptions {
     pub allow_non_admin_sub_group_creation: bool,
     #[pyo3(get, set)]
     pub create_general_chat: bool,
+    /// Create the group directly as a subgroup of this community.
+    #[pyo3(get, set)]
+    pub parent: Option<Py<JID>>,
+    #[pyo3(get, set)]
+    pub hidden_group: bool,
+    #[pyo3(get, set)]
+    pub description: Option<String>,
 }
 
 #[pymethods]
@@ -162,7 +169,10 @@ impl CreateGroupOptions {
         is_parent = false,
         closed = false,
         allow_non_admin_sub_group_creation = false,
-        create_general_chat = false
+        create_general_chat = false,
+        parent = None,
+        hidden_group = false,
+        description = None
     ))]
     fn new(
         subject: String,
@@ -175,6 +185,9 @@ impl CreateGroupOptions {
         closed: bool,
         allow_non_admin_sub_group_creation: bool,
         create_general_chat: bool,
+        parent: Option<Py<JID>>,
+        hidden_group: bool,
+        description: Option<String>,
     ) -> Self {
         Self {
             subject,
@@ -187,12 +200,39 @@ impl CreateGroupOptions {
             closed,
             allow_non_admin_sub_group_creation,
             create_general_chat,
+            parent,
+            hidden_group,
+            description,
         }
     }
 }
 
 impl CreateGroupOptions {
-    pub fn to_rust_options(&self, py: Python<'_>) -> WaGroupCreateOptions {
+    pub fn to_rust_options(&self, py: Python<'_>) -> PyResult<WaGroupCreateOptions> {
+        let kind = match (&self.parent, self.is_parent) {
+            (Some(_), true) => {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "is_parent and parent are mutually exclusive",
+                ));
+            }
+            (Some(parent), false) => whatsapp_rust::GroupCreationKind::Subgroup {
+                parent: parent.bind(py).borrow().as_whatsapp_jid(),
+            },
+            (None, true) => whatsapp_rust::GroupCreationKind::Community(
+                whatsapp_rust::CommunityCreateSettings::builder()
+                    .closed(self.closed)
+                    .allow_non_admin_sub_group_creation(self.allow_non_admin_sub_group_creation)
+                    .create_general_chat(self.create_general_chat)
+                    .build(),
+            ),
+            (None, false) => whatsapp_rust::GroupCreationKind::Standalone,
+        };
+        let description = self
+            .description
+            .clone()
+            .map(whatsapp_rust::GroupDescription::new)
+            .transpose()
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         let mut opts: WaGroupCreateOptions = WaGroupCreateOptions::builder()
             .subject(self.subject.clone())
             .participants(
@@ -201,16 +241,15 @@ impl CreateGroupOptions {
                     .map(|item| item.bind(py).borrow().to_rust(py))
                     .collect(),
             )
-            .is_parent(self.is_parent)
-            .closed(self.closed)
-            .allow_non_admin_sub_group_creation(self.allow_non_admin_sub_group_creation)
-            .create_general_chat(self.create_general_chat)
+            .kind(kind)
+            .hidden_group(self.hidden_group)
+            .maybe_description(description)
             .build();
         opts.member_link_mode = self.member_link_mode.map(Into::into);
         opts.member_add_mode = self.member_add_mode.map(Into::into);
         opts.membership_approval_mode = self.membership_approval_mode.map(Into::into);
         opts.ephemeral_expiration = self.ephemeral_expiration;
-        opts
+        Ok(opts)
     }
 }
 

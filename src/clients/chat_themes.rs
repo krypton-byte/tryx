@@ -88,7 +88,7 @@ impl ChatThemesClient {
         future_into_py_with_locals::<_, Py<SendResult>>(py, locals, async move {
             let result = client
                 .chat_themes()
-                .set_custom_image(chat_jid, image, color_scheme_id, dim_level)
+                .set_custom_image(chat_jid, image.into(), color_scheme_id, dim_level)
                 .await
                 .map_err(map_wa_error)?;
             Python::attach(|py| {

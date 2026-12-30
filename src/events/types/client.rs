@@ -121,7 +121,7 @@ define_lazy_event!(
             jid: Py::new(py, JID::from(ev.jid))?,
             locked: ev.action.locked,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -144,7 +144,7 @@ define_lazy_event!(
                 .filter_map(|f| f.id)
                 .collect(),
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -162,7 +162,7 @@ define_lazy_event!(
         Ok::<_, PyErr>(StatusPrivacyUpdateData {
             mode: ev.action.mode.map(|m| m.to_i32()),
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -180,7 +180,7 @@ define_lazy_event!(
         Ok::<_, PyErr>(UnarchiveChatsSettingUpdateData {
             unarchive_chats: ev.unarchive_chats,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -198,7 +198,7 @@ define_lazy_event!(
         Ok::<_, PyErr>(DisableLinkPreviewsUpdateData {
             previews_disabled: ev.previews_disabled,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -216,7 +216,7 @@ define_lazy_event!(
         Ok::<_, PyErr>(ContactRemovedData {
             jid: Py::new(py, JID::from(ev.jid))?,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -340,7 +340,7 @@ define_lazy_event!(
             width: ev.action.width,
             height: ev.action.height,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -360,7 +360,7 @@ define_lazy_event!(
             filehash: ev.filehash,
             last_sticker_sent_ts: ev.action.last_sticker_sent_ts,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -388,7 +388,7 @@ define_lazy_event!(
             start_time: ev.record.start_time,
             duration: ev.record.duration,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -560,7 +560,7 @@ define_lazy_event!(
             count: ev.action.count,
             deleted: ev.action.deleted,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -586,7 +586,7 @@ define_lazy_event!(
             predefined_id: ev.action.predefined_id,
             deleted: ev.action.deleted,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -608,7 +608,7 @@ define_lazy_event!(
             chat_jid: Py::new(py, JID::from(ev.chat_jid))?,
             labeled: ev.action.labeled,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -632,7 +632,7 @@ define_lazy_event!(
             message_id: ev.message_id,
             labeled: ev.action.labeled,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -654,7 +654,7 @@ define_lazy_event!(
             delete_starred: ev.delete_starred,
             delete_media: ev.delete_media,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -674,7 +674,7 @@ define_lazy_event!(
             jid: Py::new(py, JID::from(ev.jid))?,
             muted: ev.muted,
             timestamp: timestamp_to_py_datetime(py, ev.timestamp)?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -819,7 +819,7 @@ define_lazy_event!(
                 .action_timestamp
                 .map(|t| timestamp_to_py_datetime(py, t))
                 .transpose()?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
             action,
         })
     }
@@ -848,7 +848,7 @@ define_lazy_event!(
             device_id,
             deleted,
             is_me,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -866,7 +866,7 @@ define_lazy_event!(
         Ok::<_, PyErr>(ChatAssignmentUpdateData {
             chat_jid: Py::new(py, JID::from(ev.chat_jid))?,
             agent_id: ev.agent_id,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );
@@ -976,7 +976,7 @@ define_lazy_event!(
                 .action_timestamp
                 .map(|t| timestamp_to_py_datetime(py, t))
                 .transpose()?,
-            from_full_sync: ev.from_full_sync,
+            from_full_sync: ev.sync_origin.is_full_sync(),
         })
     }
 );

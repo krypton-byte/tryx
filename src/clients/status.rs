@@ -99,7 +99,7 @@ impl StatusClient {
                 .status()
                 .send_image(
                     upload_value,
-                    thumbnail_value,
+                    thumbnail_value.into(),
                     caption.as_deref(),
                     recipient_values.as_slice(),
                     options_value,
@@ -147,7 +147,7 @@ impl StatusClient {
                 .status()
                 .send_video(
                     upload_value,
-                    thumbnail_value,
+                    thumbnail_value.into(),
                     duration_seconds,
                     caption.as_deref(),
                     recipient_values.as_slice(),

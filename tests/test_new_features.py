@@ -171,3 +171,50 @@ def test_remaining_features_exposed(tmp_path: Path) -> None:
 
     persisted = asyncio.run(_read())
     assert persisted is None
+
+
+def test_whatsapp_rust_upstream_sync_exposed() -> None:
+    import pytest
+
+    from tryx.client import (
+        CallHandle,
+        ChatActionsClient,
+        CommunityClient,
+        CommunitySubgroup,
+        CreateGroupOptions,
+        IncomingCallEvent,
+        NewsletterClient,
+        VoipClient,
+    )
+    from tryx.types import JID, MsgMetaInfo
+
+    expected = {
+        CommunityClient: [
+            "leave",
+            "set_allow_subgroup_suggestions",
+            "join_subgroup_with_kind",
+        ],
+        NewsletterClient: ["get_admin_capabilities", "list_admin_capabilities"],
+        ChatActionsClient: ["set_favorites"],
+        VoipClient: ["voice_chat", "join_voice_chat"],
+        CallHandle: [
+            "send_reaction",
+            "set_hand_raised",
+            "wave_participant",
+            "wave_all",
+        ],
+        IncomingCallEvent: ["is_voice_chat_announcement"],
+        CommunitySubgroup: ["is_hidden_group", "creation", "owner"],
+        MsgMetaInfo: ["reporting_validation_policy"],
+    }
+    for cls, names in expected.items():
+        for name in names:
+            assert hasattr(cls, name), f"{cls.__name__}.{name}"
+
+    opts = CreateGroupOptions(
+        "sub", parent=JID("123", "g.us"), hidden_group=True, description="d"
+    )
+    assert opts.parent is not None and opts.parent.user == "123"
+    assert opts.hidden_group and opts.description == "d"
+    with pytest.raises(TypeError):
+        CreateGroupOptions("x", unknown=True)  # type: ignore[call-arg]

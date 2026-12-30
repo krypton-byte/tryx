@@ -314,6 +314,8 @@ pub struct MsgMetaInfo {
     reporting_token: Option<Vec<u8>>,
     #[pyo3(get)]
     reporting_token_version: Option<i64>,
+    #[pyo3(get)]
+    reporting_validation_policy: Option<String>,
 }
 
 #[pyclass(skip_from_py_object)]
@@ -429,6 +431,7 @@ impl MessageInfo {
                 reporting_tag: meta.reporting_tag.as_deref().map(|b| b.to_vec()),
                 reporting_token: meta.reporting_token.as_deref().map(|b| b.to_vec()),
                 reporting_token_version: meta.reporting_token_version,
+                reporting_validation_policy: meta.reporting_validation_policy.as_deref().map(String::from),
             }
         } else {
             MsgMetaInfo {
@@ -442,6 +445,7 @@ impl MessageInfo {
                 reporting_tag: None,
                 reporting_token: None,
                 reporting_token_version: None,
+                reporting_validation_policy: None,
             }
         }
     }
@@ -531,15 +535,15 @@ impl UploadResponse {
     }
     #[getter]
     pub fn media_key(&self, py: Python<'_>) -> Py<PyBytes> {
-        PyBytes::new(py, &self.inner.media_key).unbind()
+        PyBytes::new(py, self.inner.media_key.as_bytes()).unbind()
     }
     #[getter]
     pub fn file_enc_sha256(&self, py: Python<'_>) -> Py<PyBytes> {
-        PyBytes::new(py, &self.inner.file_enc_sha256).unbind()
+        PyBytes::new(py, self.inner.file_enc_sha256.as_bytes()).unbind()
     }
     #[getter]
     pub fn file_sha256(&self, py: Python<'_>) -> Py<PyBytes> {
-        PyBytes::new(py, &self.inner.file_sha256).unbind()
+        PyBytes::new(py, self.inner.file_sha256.as_bytes()).unbind()
     }
     #[getter]
     pub fn file_length(&self) -> u64 {
@@ -551,7 +555,7 @@ impl UploadResponse {
     }
     #[getter]
     pub fn streaming_sidecar(&self, py: Python<'_>) -> Option<Py<PyBytes>> {
-        self.inner.streaming_sidecar.as_deref().map(|b| PyBytes::new(py, b).unbind())
+        self.inner.streaming_sidecar.as_ref().map(|b| PyBytes::new(py, b.as_slice()).unbind())
     }
 }
 

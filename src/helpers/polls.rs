@@ -27,7 +27,7 @@ impl PollsHelpers {
 
         wacore::poll::decrypt_poll_vote_with_secret(
             wacore::poll::PollVoteCiphertext { enc_payload, enc_iv },
-            message_secret,
+            &crate::helpers::polls::message_secret(message_secret)?,
             poll_msg_id.as_str(),
             &creator.to_string(),
             &voter.to_string(),
@@ -51,7 +51,7 @@ impl PollsHelpers {
         let creator = poll_creator_jid.bind(py).borrow().as_whatsapp_jid();
         let creator_str = creator.to_string();
 
-        let option_hashes: Vec<([u8; 32], &str)> = poll_options
+        let option_hashes: Vec<(wacore::types::byte_roles::PollOptionHash, &str)> = poll_options
             .iter()
             .map(|name| (wacore::poll::compute_option_hash(name), name.as_str()))
             .collect();
@@ -70,7 +70,7 @@ impl PollsHelpers {
         for (voter_str, enc_payload, enc_iv) in &vote_values {
             match wacore::poll::decrypt_poll_vote_with_secret(
                 wacore::poll::PollVoteCiphertext { enc_payload, enc_iv },
-                message_secret,
+                &crate::helpers::polls::message_secret(message_secret)?,
                 poll_msg_id.as_str(),
                 &creator_str,
                 voter_str,
@@ -101,10 +101,8 @@ impl PollsHelpers {
 
         for (display_jid, selected_hashes) in latest_votes.values() {
             for hash in selected_hashes {
-                if let Ok(hash_arr) = <[u8; 32]>::try_from(hash.as_slice()) {
-                    if let Some(idx) = option_hashes.iter().position(|(h, _)| *h == hash_arr) {
+                if let Some(idx) = option_hashes.iter().position(|(h, _)| h.as_slice() == hash.as_slice()) {
                         results[idx].voters.push(display_jid.clone());
-                    }
                 }
             }
         }
@@ -114,4 +112,10 @@ impl PollsHelpers {
             .map(|item| Py::new(py, PollOptionResult::from(item)))
             .collect::<PyResult<Vec<_>>>()
     }
+}
+
+/// Validate raw Python bytes as a 32-byte message secret.
+pub(crate) fn message_secret(bytes: &[u8]) -> PyResult<whatsapp_rust::MessageSecret> {
+    whatsapp_rust::MessageSecret::try_from(bytes)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
 }

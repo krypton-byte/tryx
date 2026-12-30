@@ -101,6 +101,9 @@ class GroupsHelpers:
         closed: bool = False,
         allow_non_admin_sub_group_creation: bool = False,
         create_general_chat: bool = False,
+        parent: JID | None = None,
+        hidden_group: bool = False,
+        description: str | None = None,
     ) -> CreateGroupOptions:
         """
         Build a CreateGroupOptions object.
@@ -116,6 +119,9 @@ class GroupsHelpers:
             closed: If ``True``, only admins can edit group info.
             allow_non_admin_sub_group_creation: Allow non-admins to create subgroups.
             create_general_chat: Auto-create a general chat.
+            parent: Create directly as a subgroup of this community.
+            hidden_group: Hide the subgroup from the community listing.
+            description: Initial group description.
 
         Returns:
             CreateGroupOptions instance.

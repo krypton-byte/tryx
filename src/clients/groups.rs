@@ -105,7 +105,7 @@ impl GroupsClient {
     ) -> PyResult<Bound<'py, PyAny>> {
         let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;
-        let options_value = options.bind(py).borrow().to_rust_options(py);
+        let options_value = options.bind(py).borrow().to_rust_options(py)?;
 
         future_into_py_with_locals::<_, Py<CreateGroupResult>>(py, locals, async move {
             let result = client
@@ -801,7 +801,7 @@ impl GroupsClient {
         future_into_py_with_locals::<_, String>(py, locals, async move {
             client
                 .groups()
-                .set_profile_picture(jid_value, image_data)
+                .set_profile_picture(jid_value, image_data.into())
                 .await
                 .map(|result| result.id)
                 .map_err(crate::exceptions::map_wa_error)

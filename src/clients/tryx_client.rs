@@ -536,7 +536,7 @@ impl TryxClient {
                 dict.set_item("matched_text", preview.matched_text)?;
                 dict.set_item(
                     "jpeg_thumbnail",
-                    preview.jpeg_thumbnail.map(|b| PyBytes::new(py, &b).unbind()),
+                    preview.jpeg_thumbnail.map(|b| PyBytes::new(py, b.as_slice()).unbind()),
                 )?;
                 Ok(dict.into_any().unbind())
             })
@@ -595,9 +595,9 @@ impl TryxClient {
             img.url = Some(upload.url);
             img.mimetype = Some(mime);
             img.direct_path = Some(upload.direct_path);
-            img.media_key = Some(upload.media_key.to_vec());
-            img.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
-            img.file_sha256 = Some(upload.file_sha256.to_vec());
+            img.media_key = Some(upload.media_key.as_bytes().to_vec());
+            img.file_enc_sha256 = Some(upload.file_enc_sha256.as_bytes().to_vec());
+            img.file_sha256 = Some(upload.file_sha256.as_bytes().to_vec());
             img.file_length = Some(upload.file_length);
             img.caption = caption;
             img.context_info = context_info.into();
@@ -642,11 +642,11 @@ impl TryxClient {
             doc.url = Some(upload.url);
             doc.mimetype = Some(mime);
             doc.title = file_name.clone();
-            doc.file_sha256 = Some(upload.file_sha256.to_vec());
+            doc.file_sha256 = Some(upload.file_sha256.as_bytes().to_vec());
             doc.file_length = Some(upload.file_length);
-            doc.media_key = Some(upload.media_key.to_vec());
+            doc.media_key = Some(upload.media_key.as_bytes().to_vec());
             doc.file_name = file_name;
-            doc.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
+            doc.file_enc_sha256 = Some(upload.file_enc_sha256.as_bytes().to_vec());
             doc.direct_path = Some(upload.direct_path);
             doc.caption = caption;
             doc.context_info = context_info.into();
@@ -691,12 +691,12 @@ impl TryxClient {
             let mut audio = wa::AudioMessage::default();
             audio.url = Some(upload.url);
             audio.mimetype = Some(mime);
-            audio.file_sha256 = Some(upload.file_sha256.to_vec());
+            audio.file_sha256 = Some(upload.file_sha256.as_bytes().to_vec());
             audio.file_length = Some(upload.file_length);
             audio.seconds = seconds;
             audio.ptt = Some(ptt);
-            audio.media_key = Some(upload.media_key.to_vec());
-            audio.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
+            audio.media_key = Some(upload.media_key.as_bytes().to_vec());
+            audio.file_enc_sha256 = Some(upload.file_enc_sha256.as_bytes().to_vec());
             audio.direct_path = Some(upload.direct_path);
             audio.context_info = context_info.into();
             let mut message = WhatsappMessage::default();
@@ -741,13 +741,13 @@ impl TryxClient {
             let mut video = wa::VideoMessage::default();
             video.url = Some(upload.url);
             video.mimetype = Some(mime);
-            video.file_sha256 = Some(upload.file_sha256.to_vec());
+            video.file_sha256 = Some(upload.file_sha256.as_bytes().to_vec());
             video.file_length = Some(upload.file_length);
             video.seconds = seconds;
-            video.media_key = Some(upload.media_key.to_vec());
+            video.media_key = Some(upload.media_key.as_bytes().to_vec());
             video.caption = caption;
             video.gif_playback = Some(gif_playback);
-            video.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
+            video.file_enc_sha256 = Some(upload.file_enc_sha256.as_bytes().to_vec());
             video.direct_path = Some(upload.direct_path);
             video.context_info = context_info.into();
             let mut message = WhatsappMessage::default();
@@ -799,9 +799,9 @@ impl TryxClient {
 
             let mut sticker = wa::StickerMessage::default();
             sticker.url = Some(upload.url);
-            sticker.file_sha256 = Some(upload.file_sha256.to_vec());
-            sticker.file_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
-            sticker.media_key = Some(upload.media_key.to_vec());
+            sticker.file_sha256 = Some(upload.file_sha256.as_bytes().to_vec());
+            sticker.file_enc_sha256 = Some(upload.file_enc_sha256.as_bytes().to_vec());
+            sticker.media_key = Some(upload.media_key.as_bytes().to_vec());
             sticker.mimetype = Some(mime);
             sticker.direct_path = Some(upload.direct_path);
             sticker.file_length = Some(upload.file_length);
@@ -889,7 +889,7 @@ impl TryxClient {
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
             let req = whatsapp_rust::MediaReuploadRequest {
                 target,
-                media_key: &media_key_arr,
+                media_key: &media_key_arr.into(),
             };
 
             client

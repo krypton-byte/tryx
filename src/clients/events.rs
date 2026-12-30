@@ -96,7 +96,7 @@ impl EventsClient {
                     chat,
                     event_message_id.as_str(),
                     &creator,
-                    message_secret.as_slice(),
+                    &crate::helpers::polls::message_secret(&message_secret)?,
                     response.into(),
                     extra_guest_count,
                 )

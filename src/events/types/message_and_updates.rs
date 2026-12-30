@@ -130,7 +130,7 @@ impl EvDeleteMessageForMeUpdate {
             from_me: self.inner.from_me,
             timestamp,
             action: action_proto,
-            from_full_sync: self.inner.from_full_sync,
+            from_full_sync: self.inner.sync_origin.is_full_sync(),
         };
         let py_data = Py::new(py, data)?;
         let _ = self.data_cache.set(py_data.clone_ref(py));
@@ -483,7 +483,7 @@ impl EvArchiveUpdate {
             jid: Py::new(py, JID::from(self.inner.jid.clone()))?,
             timestamp,
             action: Box::new((*self.inner.action).clone()),
-            from_full_sync: self.inner.from_full_sync,
+            from_full_sync: self.inner.sync_origin.is_full_sync(),
             action_cache: OnceLock::new(),
         };
         let py_data = Py::new(py, data)?;
@@ -778,7 +778,7 @@ impl EvStarUpdate {
             message_id: self.inner.message_id.clone(),
             from_me: self.inner.from_me,
             timestamp,
-            from_full_sync: self.inner.from_full_sync,
+            from_full_sync: self.inner.sync_origin.is_full_sync(),
             starred: self.inner.action.starred,
         };
         let py_data = Py::new(py, data)?;
@@ -1123,7 +1123,7 @@ impl EvGroupUpdate {
             participant,
             participant_pn,
             timestamp,
-            is_lid_addressing_mode: self.inner.is_lid_addressing_mode,
+            is_lid_addressing_mode: self.inner.addressing_mode == whatsapp_rust::types::message::AddressingMode::Lid,
             action,
         };
         let py_data = Py::new(py, data)?;
@@ -1188,7 +1188,7 @@ impl EvContactUpdate {
             jid: Py::new(py, JID::from(self.inner.jid.clone()))?,
             timestamp,
             action: self.inner.action.clone(),
-            from_full_sync: self.inner.from_full_sync,
+            from_full_sync: self.inner.sync_origin.is_full_sync(),
             action_cache: OnceLock::new(),
         };
         let py_data = Py::new(py, data)?;
@@ -1354,7 +1354,7 @@ impl EvDeleteChatUpdate {
             delete_media: self.inner.delete_media,
             timestamp: dtime,
             action: self.inner.action.clone(),
-            from_full_sync: self.inner.from_full_sync,
+            from_full_sync: self.inner.sync_origin.is_full_sync(),
             action_cache: OnceLock::new(),
         };
         let py_data = Py::new(py, data)?;

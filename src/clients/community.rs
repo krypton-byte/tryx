@@ -6,6 +6,7 @@ use tokio::sync::watch;
 use whatsapp_rust::Client;
 
 use crate::types::JID;
+use crate::wacore::iq::groups::JoinGroupResult;
 use crate::wacore::iq::community::{
     CommunitySubgroup,
     CreateCommunityOptions,
@@ -241,6 +242,63 @@ impl CommunityClient {
                 let py_result = GroupMetadata::from_inner(py, result)?;
                 Py::new(py, py_result)
             })
+        })
+    }
+
+    /// Join a subgroup without fetching metadata; reports pending approval.
+    #[pyo3(signature = (community_jid, subgroup_jid, announcement = false))]
+    fn join_subgroup_with_kind<'py>(
+        &self,
+        py: Python<'py>,
+        community_jid: Py<JID>,
+        subgroup_jid: Py<JID>,
+        announcement: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        let community_jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
+        let subgroup_jid_value = subgroup_jid.bind(py).borrow().as_whatsapp_jid();
+        let kind = if announcement {
+            whatsapp_rust::features::SubgroupKind::Announcement
+        } else {
+            whatsapp_rust::features::SubgroupKind::Regular
+        };
+
+        future_into_py_with_locals::<_, Py<JoinGroupResult>>(py, locals, async move {
+            let result = client
+                .community()
+                .join_subgroup_with_kind(&community_jid_value, &subgroup_jid_value, kind)
+                .await
+                .map_err(crate::exceptions::map_wa_error)?;
+            Python::attach(|py| Py::new(py, JoinGroupResult::from_inner(py, result)?))
+        })
+    }
+
+    /// Leave a community as a member (admins use `deactivate`).
+    fn leave<'py>(&self, py: Python<'py>, community_jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        let jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
+        future_into_py_with_locals(py, locals, async move {
+            client.community().leave(&jid_value).await.map_err(crate::exceptions::map_wa_error)
+        })
+    }
+
+    fn set_allow_subgroup_suggestions<'py>(
+        &self,
+        py: Python<'py>,
+        community_jid: Py<JID>,
+        enabled: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        let jid_value = community_jid.bind(py).borrow().as_whatsapp_jid();
+        future_into_py_with_locals(py, locals, async move {
+            client
+                .community()
+                .set_allow_subgroup_suggestions(&jid_value, enabled)
+                .await
+                .map_err(crate::exceptions::map_wa_error)
         })
     }
 

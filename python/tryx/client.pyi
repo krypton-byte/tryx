@@ -742,6 +742,37 @@ class CallHandle:
         """
         ...
 
+    async def wave_participant(self, target: JID) -> None:
+        """Wave at one member of a voice chat without ringing (experimental).
+
+        Raises:
+            RuntimeError: If the call is not a voice chat or has ended.
+        """
+        ...
+
+    async def wave_all(self) -> None:
+        """Wave at every member of the voice chat's group (experimental).
+
+        Raises:
+            RuntimeError: If the call is not a voice chat or has ended.
+        """
+        ...
+
+    async def set_hand_raised(self, raised: bool) -> None:
+        """Raise or lower the local hand in a group call."""
+        ...
+
+    def send_reaction(self, emoji: str) -> None:
+        """Send an in-call emoji reaction (1:1 and group calls).
+
+        Args:
+            emoji: Emoji to send; an empty string clears the previous reaction.
+
+        Raises:
+            RuntimeError: If the app-data stream is unavailable.
+        """
+        ...
+
     async def ring_participant(self, target: JID) -> None:
         """Ring a specific participant in a group call.
 
@@ -811,6 +842,8 @@ class IncomingCallEvent:
     call_id: str
     peer: JID
     is_video: bool
+    is_voice_chat_announcement: bool
+    """Silent voice-chat announcement; join via ``VoipClient.join_voice_chat``."""
 
     async def accept(
         self, audio_source: AudioSource, audio_sink: AudioSink
@@ -898,6 +931,41 @@ class VoipClient:
 
         Raises:
             RuntimeError: If the call fails to connect.
+        """
+        ...
+
+    async def voice_chat(
+        self,
+        group: JID,
+        audio_source: AudioSource,
+        audio_sink: AudioSink,
+        targets: list[JID] | None = None,
+    ) -> CallHandle:
+        """Start a lightweight audio-only voice chat in a group.
+
+        Args:
+            group: Group JID.
+            audio_source: Source providing outgoing audio frames.
+            audio_sink: Sink receiving incoming audio frames.
+            targets: Members to address; ``None`` addresses the whole group.
+
+        Raises:
+            RuntimeError: If the voice chat fails to start.
+        """
+        ...
+
+    async def join_voice_chat(
+        self,
+        call_id: str,
+        call_creator: JID,
+        audio_source: AudioSource,
+        audio_sink: AudioSink,
+        group: JID | None = None,
+    ) -> CallHandle:
+        """Join an ongoing voice chat without a ringing invite (experimental).
+
+        Raises:
+            RuntimeError: If the join fails.
         """
         ...
 
@@ -1548,11 +1616,18 @@ class ChatActionsClient:
         """
         ...
 
-    async def pin_chat(self, jid: JID) -> None:
+    async def pin_chat(
+        self,
+        jid: JID,
+        message_range: SyncActionValue.SyncActionMessageRange | None = None,
+    ) -> None:
         """Pin a chat to the top of the list.
+
+        Pinning also unarchives the chat (archive and pin sync together).
 
         Args:
             jid: Chat JID to pin.
+            message_range: Optional message range for the sync action.
 
         Raises:
             RuntimeError: If the client is not running.
@@ -1571,6 +1646,17 @@ class ChatActionsClient:
 
         Raises:
             RuntimeError: If the client is not running.
+        """
+        ...
+
+    async def set_favorites(self, chats: list[JID]) -> None:
+        """Replace favorite chats in display order.
+
+        Args:
+            chats: Bare user or group JIDs; an empty list clears favorites.
+
+        Raises:
+            RuntimeError: If a JID is not a bare user/group JID.
         """
         ...
 
@@ -1955,6 +2041,9 @@ class CommunitySubgroup:
     participant_count: int | None
     is_default_sub_group: bool
     is_general_chat: bool
+    is_hidden_group: bool
+    creation: int | None
+    owner: JID | None
 
 class LinkSubgroupsResult:
     """Result of linking subgroups to a community."""
@@ -2179,6 +2268,33 @@ class CommunityClient:
         """
         ...
 
+    async def join_subgroup_with_kind(
+        self,
+        community_jid: JID,
+        subgroup_jid: JID,
+        announcement: bool = False,
+    ) -> JoinGroupResult:
+        """Join a subgroup without fetching its metadata.
+
+        Unlike ``join_subgroup``, reports a pending approval instead of failing.
+
+        Args:
+            community_jid: JID of the community.
+            subgroup_jid: JID of the subgroup to join.
+            announcement: ``True`` when joining the announcement subgroup.
+        """
+        ...
+
+    async def leave(self, community_jid: JID) -> None:
+        """Leave a community as a member (admins use ``deactivate``)."""
+        ...
+
+    async def set_allow_subgroup_suggestions(
+        self, community_jid: JID, enabled: bool
+    ) -> None:
+        """Allow or forbid members to suggest subgroups."""
+        ...
+
     async def get_linked_groups_participants(
         self,
         community_jid: JID,
@@ -2295,6 +2411,18 @@ class NewsletterClient:
             for nl in newsletters:
                 print(nl.name, nl.subscriber_count)
         """
+        ...
+
+    async def get_admin_capabilities(self, jid: JID) -> set[str]:
+        """Admin capability names held on one channel.
+
+        Args:
+            jid: Newsletter JID.
+        """
+        ...
+
+    async def list_admin_capabilities(self) -> dict[JID, set[str]]:
+        """Admin capabilities for every channel the account administers."""
         ...
 
     async def get_admin_info(self, jid: JID) -> NewsletterAdminInfo:
@@ -2621,6 +2749,9 @@ class CreateGroupOptions:
     closed: bool
     allow_non_admin_sub_group_creation: bool
     create_general_chat: bool
+    parent: JID | None
+    hidden_group: bool
+    description: str | None
 
     def __init__(
         self,
@@ -2635,6 +2766,9 @@ class CreateGroupOptions:
         closed: bool = False,
         allow_non_admin_sub_group_creation: bool = False,
         create_general_chat: bool = False,
+        parent: JID | None = None,
+        hidden_group: bool = False,
+        description: str | None = None,
     ) -> None:
         """Create options for a new group.
 
@@ -2649,6 +2783,14 @@ class CreateGroupOptions:
             closed: If True, only admins can edit group info.
             allow_non_admin_sub_group_creation: Allow non-admins to create subgroups.
             create_general_chat: Auto-create a general chat.
+            parent: Create directly as a subgroup of this community
+                (mutually exclusive with ``is_parent``).
+            hidden_group: Hide the subgroup from the community listing.
+            description: Initial group description.
+
+        Raises:
+            ValueError: If ``is_parent`` and ``parent`` are both set, or the
+                description is invalid (raised when the group is created).
         """
         ...
 

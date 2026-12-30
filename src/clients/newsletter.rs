@@ -34,6 +34,35 @@ impl NewsletterClient {
         })
     }
 
+    /// Admin capability names the account holds on one channel.
+    fn get_admin_capabilities<'py>(&self, py: Python<'py>, jid: Py<JID>) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        let jid_value = jid.bind(py).borrow().as_whatsapp_jid();
+        future_into_py_with_locals(py, locals, async move {
+            client.newsletter().get_admin_capabilities(&jid_value).await
+                .map_err(crate::exceptions::map_wa_error)
+        })
+    }
+
+    /// Admin capabilities for every channel the account administers.
+    fn list_admin_capabilities<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let client = crate::clients::require_client(&self.client_rx)?;
+        let locals = get_current_locals(py)?;
+        future_into_py_with_locals(py, locals, async move {
+            let values = client.newsletter().list_admin_capabilities().await
+                .map_err(crate::exceptions::map_wa_error)?;
+            Python::attach(|py| {
+                use pyo3::types::PyDictMethods;
+                let dict = pyo3::types::PyDict::new(py);
+                for (jid, caps) in values {
+                    dict.set_item(Py::new(py, JID::from(jid))?, caps)?;
+                }
+                Ok(dict.unbind())
+            })
+        })
+    }
+
     fn get_followers<'py>(&self, py: Python<'py>, jid: Py<JID>, count: u32) -> PyResult<Bound<'py, PyAny>> {
         let client = crate::clients::require_client(&self.client_rx)?;
         let locals = get_current_locals(py)?;

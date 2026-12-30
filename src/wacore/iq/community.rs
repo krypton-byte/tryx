@@ -45,9 +45,11 @@ impl CreateCommunityOptions {
                 whatsapp_rust::GroupDescription::new(desc.clone()).map_err(|e| e.to_string())?,
             );
         }
-        opts.closed = self.closed;
-        opts.allow_non_admin_sub_group_creation = self.allow_non_admin_sub_group_creation;
-        opts.create_general_chat = self.create_general_chat;
+        opts.settings = whatsapp_rust::CommunityCreateSettings::builder()
+            .closed(self.closed)
+            .allow_non_admin_sub_group_creation(self.allow_non_admin_sub_group_creation)
+            .create_general_chat(self.create_general_chat)
+            .build();
         Ok(opts)
     }
 }
@@ -107,16 +109,30 @@ pub struct CommunitySubgroup {
     pub is_default_sub_group: bool,
     #[pyo3(get)]
     pub is_general_chat: bool,
+    #[pyo3(get)]
+    pub is_hidden_group: bool,
+    #[pyo3(get)]
+    pub creation: Option<u64>,
+    #[pyo3(get)]
+    pub owner: Option<Py<JID>>,
 }
 
 impl CommunitySubgroup {
     pub fn from_inner(py: Python<'_>, value: WaCommunitySubgroup) -> PyResult<Self> {
+        let (is_default_sub_group, is_general_chat, is_hidden_group) = (
+            value.is_default_sub_group(),
+            value.is_general_chat(),
+            value.is_hidden_group(),
+        );
         Ok(Self {
             id: Py::new(py, JID::from(value.id))?,
             subject: value.subject,
             participant_count: value.participant_count,
-            is_default_sub_group: value.is_default_sub_group,
-            is_general_chat: value.is_general_chat,
+            is_default_sub_group,
+            is_general_chat,
+            is_hidden_group,
+            creation: value.creation,
+            owner: value.owner.map(|j| Py::new(py, JID::from(j))).transpose()?,
         })
     }
 }

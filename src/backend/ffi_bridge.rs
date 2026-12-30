@@ -9,7 +9,8 @@ use libloading::{Library, Symbol};
 use wacore::appstate::hash::HashState;
 use wacore::store::traits::*;
 use wacore::store::error::{Result as StoreResult, StoreError};
-use wacore_appstate::processor::AppStateMutationMAC;
+use wacore_appstate::processor::{AppStateIndexMac, AppStateMutationMAC, AppStateValueMac};
+use wacore::types::byte_roles::{AppStateKeyId, IdentityKeyBytes, TcToken};
 
 #[repr(C)]
 pub struct TryxBuffer {
@@ -198,13 +199,13 @@ impl FfiBridgeStore {
 
 #[async_trait]
 impl SignalStore for FfiBridgeStore {
-    async fn put_identity(&self, address: &str, key: [u8; 32]) -> StoreResult<()> {
+    async fn put_identity(&self, address: &str, key: IdentityKeyBytes) -> StoreResult<()> {
         let addr = CString::new(address).unwrap();
-        let res = unsafe { (self.ffi.put_identity)(self.ffi.handle, addr.as_ptr(), key.as_ptr(), key.len()) };
+        let res = unsafe { (self.ffi.put_identity)(self.ffi.handle, addr.as_ptr(), key.as_slice().as_ptr(), key.as_slice().len()) };
         if res == 0 { Ok(()) } else { Err(make_err("put_identity failed")) }
     }
 
-    async fn load_identity(&self, address: &str) -> StoreResult<Option<[u8; 32]>> {
+    async fn load_identity(&self, address: &str) -> StoreResult<Option<IdentityKeyBytes>> {
         let addr = CString::new(address).unwrap();
         let mut out = TryxBuffer { data: ptr::null_mut(), len: 0 };
         let res = unsafe { (self.ffi.load_identity)(self.ffi.handle, addr.as_ptr(), &mut out) };
@@ -213,7 +214,7 @@ impl SignalStore for FfiBridgeStore {
             if vec.len() == 32 {
                 let mut arr = [0u8; 32];
                 arr.copy_from_slice(&vec);
-                Ok(Some(arr))
+                Ok(Some(IdentityKeyBytes::from_bytes(arr)))
             } else { Err(make_err("invalid identity length")) }
         } else if res == 1 { Ok(None) } else { Err(make_err("load_identity failed")) }
     }
@@ -243,8 +244,8 @@ impl SignalStore for FfiBridgeStore {
         if res == 0 { Ok(()) } else { Err(make_err("delete_session failed")) }
     }
 
-    async fn store_prekey(&self, id: u32, record: &[u8], uploaded: bool) -> StoreResult<()> {
-        let res = unsafe { (self.ffi.store_prekey)(self.ffi.handle, id, record.as_ptr(), record.len(), uploaded as i32) };
+    async fn store_prekey(&self, id: u32, record: &[u8], uploaded: PreKeyUploadState) -> StoreResult<()> {
+        let res = unsafe { (self.ffi.store_prekey)(self.ffi.handle, id, record.as_ptr(), record.len(), uploaded.is_uploaded() as i32) };
         if res == 0 { Ok(()) } else { Err(make_err("store_prekey failed")) }
     }
 
@@ -312,17 +313,17 @@ impl SignalStore for FfiBridgeStore {
 
 #[async_trait]
 impl AppSyncStore for FfiBridgeStore {
-    async fn get_sync_key(&self, key_id: &[u8]) -> StoreResult<Option<AppStateSyncKey>> {
+    async fn get_sync_key(&self, key_id: &AppStateKeyId) -> StoreResult<Option<AppStateSyncKey>> {
         let mut out = TryxBuffer { data: ptr::null_mut(), len: 0 };
-        let res = unsafe { (self.ffi.get_sync_key)(self.ffi.handle, key_id.as_ptr(), key_id.len(), &mut out) };
+        let res = unsafe { (self.ffi.get_sync_key)(self.ffi.handle, key_id.as_slice().as_ptr(), key_id.len(), &mut out) };
         if res == 0 {
             Ok(Some(bincode::deserialize(&self.take_buffer(out)).map_err(|e| make_err(e.to_string()))?))
         } else if res == 1 { Ok(None) } else { Err(make_err("get_sync_key failed")) }
     }
 
-    async fn set_sync_key(&self, key_id: &[u8], key: AppStateSyncKey) -> StoreResult<()> {
+    async fn set_sync_key(&self, key_id: &AppStateKeyId, key: AppStateSyncKey) -> StoreResult<()> {
         let data = bincode::serialize(&key).map_err(|e| make_err(e.to_string()))?;
-        let res = unsafe { (self.ffi.set_sync_key)(self.ffi.handle, key_id.as_ptr(), key_id.len(), data.as_ptr(), data.len()) };
+        let res = unsafe { (self.ffi.set_sync_key)(self.ffi.handle, key_id.as_slice().as_ptr(), key_id.len(), data.as_ptr(), data.len()) };
         if res == 0 { Ok(()) } else { Err(make_err("set_sync_key failed")) }
     }
 
@@ -370,7 +371,7 @@ impl AppSyncStore for FfiBridgeStore {
         &self,
         name: &str,
         state: HashState,
-        removed_index_macs: &[Vec<u8>],
+        removed_index_macs: &[AppStateIndexMac],
         added: &[AppStateMutationMAC],
     ) -> StoreResult<()> {
         if !removed_index_macs.is_empty() {
@@ -396,27 +397,27 @@ impl AppSyncStore for FfiBridgeStore {
         self.set_version(name, state).await
     }
 
-    async fn get_mutation_mac(&self, name: &str, index_mac: &[u8]) -> StoreResult<Option<Vec<u8>>> {
+    async fn get_mutation_mac(&self, name: &str, index_mac: &AppStateIndexMac) -> StoreResult<Option<AppStateValueMac>> {
         let args = serde_json::json!({
             "name": name,
-            "index_mac": index_mac,
+            "index_mac": index_mac.as_ref(),
         });
-        self.call(25, args)
+        Ok(self.call(25, args)?.map(AppStateValueMac::from))
     }
 
-    async fn delete_mutation_macs(&self, name: &str, index_macs: &[Vec<u8>]) -> StoreResult<()> {
+    async fn delete_mutation_macs(&self, name: &str, index_macs: &[AppStateIndexMac]) -> StoreResult<()> {
         let args = serde_json::json!({
             "name": name,
-            "index_macs": index_macs,
+            "index_macs": index_macs.iter().map(AsRef::as_ref).collect::<Vec<&[u8]>>(),
         });
         self.call(26, args)?;
         Ok(())
     }
 
-    async fn get_latest_sync_key_id(&self) -> StoreResult<Option<Vec<u8>>> {
+    async fn get_latest_sync_key_id(&self) -> StoreResult<Option<AppStateKeyId>> {
         let mut out = TryxBuffer { data: ptr::null_mut(), len: 0 };
         let res = unsafe { (self.ffi.get_latest_sync_key_id)(self.ffi.handle, &mut out) };
-        if res == 0 { Ok(Some(self.take_buffer(out))) } else if res == 1 { Ok(None) } else { Err(make_err("get_latest_sync_key_id failed")) }
+        if res == 0 { Ok(Some(AppStateKeyId::from_vec(self.take_buffer(out)))) } else if res == 1 { Ok(None) } else { Err(make_err("get_latest_sync_key_id failed")) }
     }
 }
 
@@ -550,7 +551,7 @@ impl ProtocolStore for FfiBridgeStore {
         Ok(())
     }
 
-    async fn store_received_tc_token(&self, _jid: &str, _token: &[u8], _token_timestamp: i64) -> StoreResult<()> {
+    async fn store_received_tc_token(&self, _jid: &str, _token: &TcToken, _token_timestamp: i64) -> StoreResult<()> {
         Ok(())
     }
 
@@ -589,18 +590,13 @@ impl MsgSecretStore for FfiBridgeStore {
         }
     }
 
-    async fn get_msg_secret(&self, chat: &str, sender: &str, msg_id: &str) -> StoreResult<Option<Vec<u8>>> {
-        let args = serde_json::json!({"chat": chat, "sender": sender, "msg_id": msg_id});
-        self.call(61, args)
-    }
-
     async fn get_stored_msg_secret(
         &self,
         chat: &str,
         sender: &str,
         msg_id: &str,
     ) -> StoreResult<Option<wacore::store::traits::StoredMessageSecret>> {
-        match self.get_msg_secret(chat, sender, msg_id).await? {
+        match self.call(61, serde_json::json!({"chat": chat, "sender": sender, "msg_id": msg_id}))? {
             Some(bytes) => wacore::store::traits::StoredMessageSecret::from_stored_bytes(&bytes, 0).map(Some),
             None => Ok(None),
         }

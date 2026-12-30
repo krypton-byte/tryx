@@ -54,7 +54,10 @@ impl GroupsHelpers {
         is_parent=false,
         closed=false,
         allow_non_admin_sub_group_creation=false,
-        create_general_chat=false
+        create_general_chat=false,
+        parent=None,
+        hidden_group=false,
+        description=None
     ))]
     fn build_create_options<'py>(
         py: Python<'py>,
@@ -68,6 +71,9 @@ impl GroupsHelpers {
         closed: bool,
         allow_non_admin_sub_group_creation: bool,
         create_general_chat: bool,
+        parent: Option<pyo3::Py<crate::types::JID>>,
+        hidden_group: bool,
+        description: Option<String>,
     ) -> PyResult<Bound<'py, CreateGroupOptions>> {
         pyo3::Py::new(
             py,
@@ -82,6 +88,9 @@ impl GroupsHelpers {
                 closed,
                 allow_non_admin_sub_group_creation,
                 create_general_chat,
+                parent,
+                hidden_group,
+                description,
             },
         )
         .map(|obj| obj.into_bound(py))
